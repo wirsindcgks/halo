@@ -1,6 +1,6 @@
 """Simple modules for tests that need no camera, model or lighting software."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from halo.core.interfaces import (
     Detection,
@@ -46,3 +46,12 @@ class FakeLightOutput(LightOutput):
 
     def close(self) -> None:
         pass
+
+
+def returning[T](value: T) -> Callable[..., T]:
+    """A replacement for a function, such as a dialog, that always returns the value."""
+
+    def replacement(*args: object, **options: object) -> T:
+        return value
+
+    return replacement

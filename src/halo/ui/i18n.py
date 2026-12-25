@@ -22,8 +22,10 @@ class Translator:
         path = files("halo.ui") / "translations" / f"{language}.json"
         self._texts: dict[str, str] = json.loads(path.read_text(encoding="utf-8"))
 
-    def text(self, key: str) -> str:
-        return self._texts[key]
+    def text(self, key: str, **values: object) -> str:
+        """Return the text and fill in its placeholders, such as `{path}`."""
+        text = self._texts[key]
+        return text.format(**values) if values else text
 
     def keys(self) -> set[str]:
         return set(self._texts)

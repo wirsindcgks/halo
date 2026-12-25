@@ -1,4 +1,12 @@
 {
   "main.title": "Halo Light",
-  "main.no_camera": "Keine Kamera ausgewählt"
+  "main.no_camera": "Keine Kamera ausgewählt",
+  "menu.file": "Datei",
+  "menu.open": "Konfiguration öffnen…",
+  "menu.save_as": "Konfiguration speichern unter…",
+  "config.files": "Halo-Konfiguration",
+  "config.broken_at_start": "Die Konfigurationsdatei konnte nicht geladen werden. Halo verwendet Standardwerte.\n\n{problem}",
+  "config.not_opened": "Die Datei konnte nicht geöffnet werden. Die aktuelle Konfiguration bleibt aktiv.\n\n{problem}",
+  "config.not_saved": "Die Konfiguration konnte nicht gespeichert werden.\n\n{problem}",
+  "config.overwrite_broken": "Die Konfigurationsdatei auf der Festplatte ist beschädigt. Überschreiben? Mit „Nein“ gilt die Änderung nur, bis Halo beendet wird.\n\n{problem}"
 }

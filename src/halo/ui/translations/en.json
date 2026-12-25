@@ -1,4 +1,12 @@
 {
   "main.title": "Halo Light",
-  "main.no_camera": "No camera selected"
+  "main.no_camera": "No camera selected",
+  "menu.file": "File",
+  "menu.open": "Open configuration…",
+  "menu.save_as": "Save configuration as…",
+  "config.files": "Halo configuration",
+  "config.broken_at_start": "The configuration file could not be loaded. Halo uses default values.\n\n{problem}",
+  "config.not_opened": "The file could not be opened. The current configuration stays active.\n\n{problem}",
+  "config.not_saved": "The configuration could not be saved.\n\n{problem}",
+  "config.overwrite_broken": "The configuration file on the disk is broken. Overwrite it? With \"No\", the change is only kept until Halo is closed.\n\n{problem}"
 }
