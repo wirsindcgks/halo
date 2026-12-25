@@ -46,5 +46,7 @@ def test_wrong_device_in_the_file_is_reported_with_its_place() -> None:
 
 def test_calibration_is_stored_in_the_configuration() -> None:
     points = (CalibrationPoint(0.1, 0.2, -30.5, 10, 15), CalibrationPoint(0.5, 0.5, 1, 2, 3))
-    config = Config(heads=(MovingHead("A", points=points),))
+    config = Config(
+        heads=(MovingHead("A", points=points, area=((0.1, 0.2), (0.3, 0.4), (0.5, 0.1))),)
+    )
     assert from_data(Config, to_data(config)) == config

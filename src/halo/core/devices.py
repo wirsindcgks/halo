@@ -3,6 +3,8 @@
 from collections.abc import Iterable
 from dataclasses import dataclass, field, fields
 
+from halo.core.area import Area
+
 type Range = tuple[float, float]
 """The lowest and the highest value."""
 
@@ -50,6 +52,8 @@ class MovingHead:
     """Name of the profile of the program that controls this moving head."""
     addresses: Addresses = field(default_factory=Addresses)
     points: tuple[CalibrationPoint, ...] = ()
+    area: Area = ()
+    """The wash only goes to positions in this area."""
 
     def __post_init__(self) -> None:
         if not self.name.strip():

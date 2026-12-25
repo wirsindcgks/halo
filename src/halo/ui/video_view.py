@@ -1,9 +1,19 @@
 """Shows the camera picture and reports clicks as relative positions."""
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent
+from PySide6.QtGui import (
+    QColor,
+    QImage,
+    QMouseEvent,
+    QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QPen,
+    QPolygonF,
+)
 from PySide6.QtWidgets import QWidget
 
+from halo.core.area import MIN_CORNERS, Area
 from halo.core.interfaces import Frame
 
 
@@ -16,6 +26,7 @@ class VideoView(QWidget):
         self._image: QImage | None = None
         self.message = ""
         """Shown over the picture, for example when the camera is missing."""
+        self._area: Area = ()
         self.setMinimumSize(320, 180)
 
     def show_frame(self, frame: Frame | None) -> None:
@@ -35,6 +46,12 @@ class VideoView(QWidget):
     def show_message(self, text: str) -> None:
         if text != self.message:
             self.message = text
+            self.update()
+
+    def show_area(self, area: Area) -> None:
+        """Darken the picture outside the area. An unfinished area is not shown."""
+        if area != self._area:
+            self._area = area
             self.update()
 
     def picture_rect(self) -> QRectF:
@@ -61,11 +78,25 @@ class VideoView(QWidget):
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             painter.drawImage(self.picture_rect(), self._image)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            self._paint_area(painter)
             self.paint_overlay(painter)
         if self.message:
             painter.setPen(Qt.GlobalColor.white)
             flags = Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap
             painter.drawText(self.rect(), flags, self.message)
+
+    def _paint_area(self, painter: QPainter) -> None:
+        if len(self._area) < MIN_CORNERS:
+            return
+        area = QPolygonF([self.to_widget(*corner) for corner in self._area])
+        area.append(area.first())
+        # Two overlapping shapes in one path: only what is in exactly one of them is filled.
+        outside = QPainterPath()
+        outside.addRect(self.picture_rect())
+        outside.addPolygon(area)
+        painter.fillPath(outside, QColor(0, 0, 0, 80))
+        painter.setPen(QPen(QColor(211, 211, 211), 2))
+        painter.drawPolyline(area)
 
     def paint_overlay(self, painter: QPainter) -> None:
         """Draw on top of the picture. For subclasses."""

@@ -74,5 +74,9 @@
   "calibration.pan_apart": "Die Pan-Werte der Punkte liegen mehr als 360° auseinander. Der Wash würde den langen Weg nehmen. Alle Punkte innerhalb eines zusammenhängenden Pan-Bereichs anfahren.",
   "calibration.error.too_few": "Es werden mindestens 4 Punkte benötigt.",
   "calibration.error.too_close": "Zwei Punkte liegen übereinander. Einen davon verschieben oder löschen.",
-  "calibration.error.on_line": "Alle Punkte liegen auf einer Linie. Punkte im ganzen Bereich setzen."
+  "calibration.error.on_line": "Alle Punkte liegen auf einer Linie. Punkte im ganzen Bereich setzen.",
+  "calibration.edit_points": "Kalibrierpunkte bearbeiten",
+  "calibration.edit_area": "Erlaubten Bereich bearbeiten",
+  "calibration.tip_area": "Der Wash fährt nur Positionen im erlaubten Bereich an. Klicken setzt eine Ecke, Ziehen verschiebt sie. Ohne Bereich ist das ganze Bild erlaubt.",
+  "calibration.area_unfinished": "Der Bereich braucht mindestens 3 Ecken. Bis dahin ist das ganze Bild erlaubt."
 }

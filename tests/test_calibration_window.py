@@ -140,3 +140,29 @@ def test_values_stay_within_the_range_of_the_device(qapp: QApplication) -> None:
     setup.window.pan.setValue(500)
     setup.window.zoom.setValue(1)
     assert (setup.window.pan.value(), setup.window.zoom.value()) == (30, 12)
+
+
+def test_area_is_drawn_and_edited(setup: Setup) -> None:
+    setup.window.edit_area.click()
+    corners = ((0.1, 0.1), (0.9, 0.1), (0.9, 0.9), (0.1, 0.9))
+    for corner in corners:
+        setup.click(*corner)
+    assert setup.changes[-1].points == (POINT,)
+    assert setup.changes[-1].area == pytest.approx(np.array(corners), abs=0.01)
+    setup.click(0.9, 0.9)
+    setup.window.delete_button.click()
+    assert setup.changes[-1].area == pytest.approx(np.delete(corners, 2, axis=0), abs=0.01)
+    QTest.mousePress(setup.view, Qt.MouseButton.LeftButton, pos=setup.at(0.1, 0.1))
+    QTest.mouseMove(setup.view, setup.at(0.3, 0.2))
+    QTest.mouseRelease(setup.view, Qt.MouseButton.LeftButton, pos=setup.at(0.3, 0.2))
+    assert setup.changes[-1].area[0] == pytest.approx((0.3, 0.2), abs=0.01)
+    setup.window.edit_points.click()
+    setup.click(0.25, 0.5)
+    assert setup.window.pan.value() == 10
+
+
+def test_unfinished_area_shows_what_is_missing(setup: Setup) -> None:
+    setup.window.edit_area.click()
+    assert setup.window.warning.text() == ""
+    setup.click(0.1, 0.1)
+    assert "3" in setup.window.warning.text()
