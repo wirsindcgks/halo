@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QRadioButton,
-    QSlider,
     QVBoxLayout,
     QWidget,
 )
@@ -24,13 +23,12 @@ from halo.core.devices import CalibrationPoint, MovingHead, Range
 from halo.core.interfaces import LightOutput, LightValues
 from halo.ui.handle_view import HandleView
 from halo.ui.i18n import Translator
+from halo.ui.widgets import slider_box
 
 REPEAT_MS = 100
 """The values are repeated, because a single message can get lost."""
 STEP = 1.0
 FINE_STEP = 0.1
-SLIDER_STEPS = 10
-"""Steps of a slider per degree."""
 
 
 class CalibrationWindow(QDialog):
@@ -125,25 +123,8 @@ class CalibrationWindow(QDialog):
     def _value_row(
         self, grid: QGridLayout, row: int, key: str, limits: Range, start: float
     ) -> QDoubleSpinBox:
-        slider = QSlider(Qt.Orientation.Horizontal)
-        # The arrow keys belong to the wash, not to the slider that was used last.
-        slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        box = QDoubleSpinBox()
-        box.setDecimals(1)
-        box.setSuffix("°")
-        box.setRange(*limits)
-        slider.setRange(round(limits[0] * SLIDER_STEPS), round(limits[1] * SLIDER_STEPS))
-
-        def show_in_slider(value: float) -> None:
-            slider.blockSignals(True)
-            slider.setValue(round(value * SLIDER_STEPS))
-            slider.blockSignals(False)
-
-        slider.valueChanged.connect(lambda value: box.setValue(value / SLIDER_STEPS))  # pyright: ignore
-        box.valueChanged.connect(show_in_slider)
+        slider, box = slider_box(*limits, start, "°")
         box.valueChanged.connect(self._send)
-        box.setValue(start)
-        show_in_slider(box.value())
         grid.addWidget(QLabel(self._text(f"calibration.{key}")), row, 0)
         grid.addWidget(slider, row, 1)
         grid.addWidget(box, row, 2)

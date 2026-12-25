@@ -1,0 +1,83 @@
+"""The settings menu of a wash."""
+
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from operation import FAST, POINTS, Make
+from PySide6.QtCore import QPoint
+from PySide6.QtGui import QContextMenuEvent
+from PySide6.QtWidgets import QApplication
+
+from halo.config.store import ConfigStore
+from halo.core.devices import MovingHead
+from halo.core.settings import WashSettings
+from halo.ui.i18n import Translator
+from halo.ui.wash_dialog import WashDialog
+
+START = WashSettings(wait_time=1.5, max_brightness=0.8, fade_in=0.5, fade_out=2.5, move_lit=True)
+HEAD = MovingHead("A", points=POINTS, settings=FAST, profile="Lightkey")
+
+
+def test_dialog_shows_and_reports_all_settings(qapp: QApplication) -> None:
+    dialog = WashDialog(Translator("en"), "A", START)
+    changes: list[WashSettings] = []
+    dialog.changed.connect(changes.append)
+    dialog.wait_time.setValue(2)
+    dialog.max_brightness.setValue(60)
+    dialog.fade_in.setValue(1.5)
+    dialog.fade_out.setValue(3)
+    dialog.move_dark.click()
+    assert changes[0] == replace(START, wait_time=2)
+    assert changes[-1] == WashSettings(2, 0.6, 1.5, 3, False)
+
+
+def test_menu_opens_by_right_click_and_by_touch(make: Make) -> None:
+    operator = make(HEAD)
+    operator.card("A").settings_button.click()
+    dialog = operator.window.wash_dialog
+    assert dialog is not None and dialog.isVisible()
+    dialog.close()
+    button = operator.card("A").select_button
+    event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, QPoint(5, 5), QPoint(5, 5))
+    QApplication.sendEvent(button, event)
+    dialog = operator.window.wash_dialog
+    assert dialog is not None and dialog.isVisible()
+
+
+def test_changes_apply_at_once_but_are_only_stored_on_request(
+    make: Make,
+    tmp_path: Path,
+) -> None:
+    def stored() -> WashSettings:
+        store = ConfigStore(tmp_path)
+        store.open_last()
+        return store.config.heads[0].settings
+
+    operator = make(HEAD)
+    operator.card("A").engage_button.click()
+    operator.card("A").position_button.click()
+    operator.click(0.5, 0.5)
+    operator.wait_for(
+        lambda: bool(operator.output.sent) and operator.output.sent[-1][1].dimmer == 1
+    )
+    operator.card("A").settings_button.click()
+    dialog = operator.window.wash_dialog
+    assert dialog is not None
+    dialog.max_brightness.setValue(40)
+    operator.wait_for(lambda: operator.output.sent[-1][1].dimmer == pytest.approx(0.4))
+    assert stored() == FAST
+    dialog.save_button.click()
+    assert stored() == replace(FAST, max_brightness=0.4)
+    assert operator.window.engine.status("A").active
+
+
+def test_menu_shows_the_current_values_again(make: Make) -> None:
+    operator = make(HEAD)
+    for expected in (100, 30):
+        operator.card("A").settings_button.click()
+        dialog = operator.window.wash_dialog
+        assert dialog is not None
+        assert dialog.max_brightness.value() == expected
+        dialog.max_brightness.setValue(30)
+        dialog.close()
