@@ -18,7 +18,12 @@ uv sync
 uv run python -m halo
 uv run python -m pytest
 uv run python -m pyright
+uv run ruff check
+uv run ruff format --check
 ```
+
+GitHub Actions runs the tests, the type check and the linter on Linux, Windows and macOS for every pull
+request and for `develop`.
 
 ## License
 
