@@ -17,6 +17,7 @@ pan, tilt, zoom and dimmer values and sends them via OSC to Lightkey or other li
 Run them in the worktree, after `uv sync` (`python -m uv` if `uv` is not on the PATH):
 
 - Start: `uv run python -m halo`
+- OSC monitor (test output without Lightkey): `uv run python -m halo.tools.osc_monitor --port 21600`
 - Unit tests: `uv run python -m pytest`
 - Type check: `uv run python -m pyright`
 - Linter: `uv run ruff check` and `uv run ruff format --check`

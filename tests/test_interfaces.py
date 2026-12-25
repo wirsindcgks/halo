@@ -50,3 +50,5 @@ def test_fake_output_records_what_was_sent_per_device() -> None:
     output.send("left", left)
     output.send("right", right)
     assert output.sent == [("left", left), ("right", right)]
+    output.release("left")
+    assert output.released == ["left"]

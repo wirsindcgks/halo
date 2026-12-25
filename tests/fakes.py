@@ -40,9 +40,13 @@ class FakeLightOutput(LightOutput):
 
     def __init__(self) -> None:
         self.sent: list[tuple[str, LightValues]] = []
+        self.released: list[str] = []
 
     def send(self, device: str, values: LightValues) -> None:
         self.sent.append((device, values))
+
+    def release(self, device: str) -> None:
+        self.released.append(device)
 
     def close(self) -> None:
         pass

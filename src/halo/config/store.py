@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 
 from halo.config.model import Config
-from halo.config.schema import ConfigError, from_data, to_data
+from halo.config.schema import ConfigError, from_data, read_yaml, to_data
 
 
 class BrokenFileError(Exception):
@@ -79,7 +79,6 @@ class ConfigStore:
 
 def _load(path: Path) -> Config:
     try:
-        data: object = yaml.safe_load(path.read_text(encoding="utf-8"))
-        return from_data(Config, {} if data is None else data)
-    except (ConfigError, OSError, UnicodeDecodeError, yaml.YAMLError) as error:
+        return from_data(Config, read_yaml(path))
+    except ConfigError as error:
         raise ConfigError(f"{path}: {error}") from error

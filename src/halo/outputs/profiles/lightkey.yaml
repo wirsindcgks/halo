@@ -1,0 +1,10 @@
+# Lightkey on this computer, with "Enable OSC" in Settings > External Control.
+# Addresses from the Lightkey user guide for 6.2.1. {name} is the short name of the fixture.
+name: Lightkey
+host: 127.0.0.1
+port: 21600
+pan: {address: "/fixture/{name}/overrides/panAngle"}
+tilt: {address: "/fixture/{name}/overrides/tiltAngle"}
+zoom: {address: "/fixture/{name}/overrides/zoomAngle"}
+dimmer: {address: "/fixture/{name}/overrides/dimmer"}
+release: /fixture/{name}/overrides/clear

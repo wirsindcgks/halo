@@ -9,11 +9,13 @@ dependencies = [
     "numpy>=2.0",
     "opencv-python>=4.10",
     "pyside6-essentials>=6.8",
+    "python-osc>=1.9",
     "pyyaml>=6.0.5",
 ]
 
 [project.scripts]
 halo = "halo.app:main"
+halo-osc-monitor = "halo.tools.osc_monitor:main"
 
 [dependency-groups]
 dev = [
