@@ -1,0 +1,42 @@
+# Halo Light
+
+Camera-based follow spot for moving heads: turns positions in the picture of a fixed stage camera into
+pan, tilt, zoom and dimmer values and sends them via OSC to Lightkey or other lighting software.
+
+## Project settings
+
+- Issue tracker: GitHub issues (https://github.com/wirsindcgks/halo/issues)
+- Merge mode: pull request
+- Pushing: only when the owner says so
+- CI: GitHub Actions
+- Languages: Python
+
+## Commands
+
+Run them in the worktree, after `uv sync` (`python -m uv` if `uv` is not on the PATH):
+
+- Start: `uv run python -m halo`
+- Unit tests: `uv run python -m pytest`
+- Type check: `uv run python -m pyright`
+- Linter: `uv run ruff check` and `uv run ruff format --check`
+
+Windows with Smart App Control blocks unsigned programs, such as the Python builds uv downloads and the
+start programs in `.venv/Scripts`. Install Python 3.12 from python.org and use the `python -m` forms.
+
+## Package layout (`src/halo/`)
+
+- `core/`: interfaces and control logic (calibration, allowed area, smoothing, fades). No Qt, camera,
+  detection or network code; `tests/test_architecture.py` checks this.
+- `inputs/`: video input modules
+- `detection/`: person detection. Only this package may depend on Ultralytics (AGPL-3.0), so that the
+  model can be replaced later.
+- `tracking/`: identity of persons across frames
+- `outputs/`: light output modules and OSC profiles
+- `config/`: YAML configuration
+- `ui/`: PySide6 user interface; all texts in `ui/translations/en.json` and `de.json`
+- `tools/`: helper programs
+
+## Project rules
+
+- Add a dependency only in the issue that needs it.
+- The program sends nothing to the lighting software until the operator activates a moving head.
