@@ -155,5 +155,8 @@ class ControlLoop:
                 self._update(now)
             except Exception:
                 logging.getLogger(__name__).exception("update failed")
-            due = max(due + interval, now)
-            time.sleep(max(due - time.monotonic(), 0))
+            due += interval
+            now = time.monotonic()
+            if now > due + 2 * interval:
+                due = now  # Too late to catch up without a burst of messages.
+            time.sleep(max(due - now, 0))
