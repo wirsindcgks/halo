@@ -1,6 +1,7 @@
 """The card of one moving head: what it does, and the buttons to change that."""
 
 from enum import Enum, auto
+from functools import partial
 
 from PySide6.QtCore import QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QMouseEvent, QPainter, QPaintEvent
@@ -22,12 +23,9 @@ from halo.ui.theme import DARK_TEXT, LIGHT_ON, MUTED, TEXT, WARNING
 
 BUTTON_HEIGHT = 44
 """Large enough for a finger."""
-SMALL_WIDTH = 220
-WIDTH = 256
-"""Of the selected card."""
+WIDTH = 304
+"""The same for a small and an open card, so that no button moves sideways."""
 SHORTCUTS = 9
-LONGEST_PROGRAM = 12
-"""Longer names of the lighting program do not fit on the card."""
 
 
 class Mode(Enum):
@@ -64,21 +62,13 @@ class HeadCard(QFrame):
     """The new place of the top left corner, while the cards are arranged."""
     dropped = Signal()
 
-    def __init__(
-        self, translator: Translator, name: str, program: str, number: int, colour: str
-    ) -> None:
+    def __init__(self, translator: Translator, name: str, number: int, colour: str) -> None:
         super().__init__()
         self._text = translator.text
         self._name = name
         self._arranging = False
         self._grabbed: QPoint | None = None
         self._icons: dict[QPushButton, str] = {}
-        is_short = 0 < len(program) <= LONGEST_PROGRAM
-        self._released_text = (
-            self._text("card.released", program=program)
-            if is_short
-            else self._text("card.released_other")
-        )
         key = f"  [{number}]" if number <= SHORTCUTS else ""
         self.setObjectName("card")
         self.setStyleSheet(_style(colour))
@@ -104,27 +94,31 @@ class HeadCard(QFrame):
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
         self.quick_button = QPushButton()
-        """On a small card: the light, or engage."""
+        """At the top right: the light, or engage on a small card."""
+        self.small_position_button = self._button("position", "")
+        self.small_person_button = self._button("person", "")
+        """On a small card, so that a target can be chosen without opening it."""
         self.settings_button = self._button("settings", "")
+        self.settings_button.setObjectName("settings")
         self.settings_button.setToolTip(self._text("card.settings"))
         self.settings_button.setAccessibleName(self._text("card.settings"))
         self.position_button = self._button("position", self._text("card.position"))
         self.person_button = self._button("person", self._text("card.person"))
-        for button in (self.position_button, self.person_button):
-            button.setCheckable(True)
-        self.light_button = self._button("light_off", "")
-        back = self._text("card.release", program=program)
-        self.release_button = self._button(
-            "back", (back if is_short else self._text("card.release_other")) + key
-        )
+        for button, small, mode in (
+            (self.position_button, self.small_position_button, Mode.POSITION),
+            (self.person_button, self.small_person_button, Mode.PERSON),
+        ):
+            small.setToolTip(button.text())
+            small.setAccessibleName(button.text())
+            for each in (button, small):
+                each.setCheckable(True)
+                each.clicked.connect(partial(self.mode_clicked.emit, mode))
+        self.release_button = self._button("back", self._text("card.release") + key)
         self.engage_button = self._button("engage", self._text("card.engage") + key)
 
         self.select_button.clicked.connect(self.select_clicked)
         self.quick_button.clicked.connect(self._quick)
         self.settings_button.clicked.connect(self.settings_clicked)
-        self.position_button.clicked.connect(lambda: self.mode_clicked.emit(Mode.POSITION))
-        self.person_button.clicked.connect(lambda: self.mode_clicked.emit(Mode.PERSON))
-        self.light_button.clicked.connect(self.light_clicked)
         self.release_button.clicked.connect(self.engage_clicked)
         self.engage_button.clicked.connect(self.engage_clicked)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -133,18 +127,20 @@ class HeadCard(QFrame):
         top = QHBoxLayout()
         top.setSpacing(6)
         top.addWidget(self.select_button, 1)
-        top.addWidget(self.quick_button)
-        top.addWidget(self.settings_button)
+        for button in (self.small_position_button, self.small_person_button, self.quick_button):
+            top.addWidget(button)
         self._details = QWidget()
         grid = QGridLayout(self._details)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(6)
         grid.addWidget(self.position_button, 0, 0)
         grid.addWidget(self.person_button, 0, 1)
-        for row, button in enumerate(
-            (self.light_button, self.release_button, self.engage_button), start=1
-        ):
-            grid.addWidget(button, row, 0, 1, 2)
+        bottom = QHBoxLayout()
+        bottom.setSpacing(6)
+        bottom.addWidget(self.release_button, 1)
+        bottom.addWidget(self.engage_button, 1)
+        bottom.addWidget(self.settings_button)
+        grid.addLayout(bottom, 1, 0, 1, 2)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(6)
@@ -154,13 +150,17 @@ class HeadCard(QFrame):
             button.setFixedHeight(BUTTON_HEIGHT)
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             button.setIconSize(QSize(20, 20))
-        for button in (self.quick_button, self.settings_button):
+        for button in (
+            *(self.small_position_button, self.small_person_button),
+            *(self.quick_button, self.settings_button),
+        ):
             button.setFixedWidth(BUTTON_HEIGHT)
+        self.setFixedWidth(WIDTH)
 
     @property
     def lamp(self) -> QPoint:
-        """Where the cone of light starts. The same for a small and a large card."""
-        return self.pos() + QPoint(SMALL_WIDTH // 2, BUTTON_HEIGHT // 2 + 6)
+        """Where the cone of light starts. The same for a small and an open card."""
+        return self.pos() + QPoint(WIDTH // 2, BUTTON_HEIGHT // 2 + 6)
 
     @property
     def is_dragged(self) -> bool:
@@ -170,13 +170,21 @@ class HeadCard(QFrame):
         """While the cards are arranged, the whole card is a handle and no button works."""
         self._arranging = on
         self._grabbed = None
-        for child in (self.select_button, self.quick_button, self.settings_button, self._details):
+        for child in (
+            *(self.select_button, self.small_position_button, self.small_person_button),
+            *(self.quick_button, self._details),
+        ):
             child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, on)
         self.setCursor(Qt.CursorShape.SizeAllCursor if on else Qt.CursorShape.ArrowCursor)
         self._set_property("arranging", on)
 
     def show_status(
-        self, status: HeadStatus, problem: str, selected: bool, mode: Mode | None
+        self,
+        status: HeadStatus,
+        problem: str,
+        selected: bool,
+        is_open: bool,
+        mode: Mode | None,
     ) -> None:
         """`problem` is a text that says why the moving head cannot be used, or empty."""
         shape, text = self._state(status, problem, mode)
@@ -189,13 +197,9 @@ class HeadCard(QFrame):
             colour = WARNING if is_warning else TEXT
             self._state_icon.setPixmap(icon(shape, colour).pixmap(20, 20))
         self._set_property("selected", selected)
-        self.setFixedWidth(WIDTH if selected else SMALL_WIDTH)
 
         light = status.active and status.light
         light_text = self._text("card.light_off" if light or not status.active else "card.light_on")
-        self.light_button.setText(light_text)
-        self._set_icon(self.light_button, "light_off" if light or not status.active else "light_on")
-        self.light_button.setEnabled(status.active)
         self._quick_engages = not status.engaged
         quick_text = self._text("card.engage") if self._quick_engages else light_text
         self.quick_button.setToolTip(quick_text)
@@ -208,18 +212,19 @@ class HeadCard(QFrame):
             self._set_icon(self.quick_button, "light_on" if light else "light_off", light)
             self.quick_button.setEnabled(status.active)
 
-        self.quick_button.setHidden(selected)
-        self.settings_button.setVisible(selected)
-        self._details.setVisible(selected)
+        # An open card has a large button to engage.
+        self.quick_button.setHidden(is_open and self._quick_engages)
+        self._details.setVisible(is_open)
         self.engage_button.setHidden(status.engaged)
         self.engage_button.setEnabled(not problem)
-        for button in (
-            *(self.position_button, self.person_button),
-            *(self.light_button, self.release_button),
-        ):
+        for button in (self.position_button, self.person_button, self.release_button):
             button.setVisible(status.engaged)
-        self.position_button.setChecked(mode is Mode.POSITION)
-        self.person_button.setChecked(mode is Mode.PERSON)
+        for button in (self.small_position_button, self.small_person_button):
+            button.setVisible(status.engaged and not is_open)
+        for button in (self.position_button, self.small_position_button):
+            button.setChecked(mode is Mode.POSITION)
+        for button in (self.person_button, self.small_person_button):
+            button.setChecked(mode is Mode.PERSON)
 
     def _state(self, status: HeadStatus, problem: str, mode: Mode | None) -> tuple[str, str]:
         """The icon and the text for what the moving head does."""
@@ -227,7 +232,7 @@ class HeadCard(QFrame):
             return "warning", problem
         if not status.engaged:
             if status.released:
-                return "released", self._released_text
+                return "released", self._text("card.released")
             return "back", self._text("card.releasing")
         if not status.active:
             if mode is not None:
@@ -289,6 +294,8 @@ def _style(colour: str) -> str:
 #card QPushButton {{ font-size: 14px; padding: 4px 6px; }}
 #card QPushButton:checked {{ background: {colour}; border-color: {colour}; color: {DARK_TEXT}; }}
 #card #select {{ background: transparent; border: 1px solid transparent; }}
-#card #select:focus {{ border-color: {MUTED}; }}
+#card #settings {{ background: transparent; border: 1px solid transparent; }}
+#card #settings:hover {{ background: #363b46; }}
+#card #select:focus, #card #settings:focus {{ border-color: {MUTED}; }}
 #name {{ font-size: 15px; font-weight: bold; color: {TEXT}; }}
 """

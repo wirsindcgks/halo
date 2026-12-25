@@ -32,18 +32,27 @@ stays valid until the new one is closed.
 
 ## 4. Operate
 
-Each moving head has a card on the picture, which says what it does. Click its name to open it, and once
-more to make it small again. The number keys engage and release the moving heads.
+Each moving head has a card on the picture, which says what it does. A small card has everything for quick
+use: the hand takes control, the two icons choose a position or a person for the next click in the
+picture, and the bulb switches the light. Click the name to open the card with all buttons, and once more
+to make it small again. The number keys take and release control.
 
-- **Engage:** Halo takes control of the moving head. It stays dark at first.
+> **Always click people on the chest, not on the feet or the floor.** Halo is calibrated for the upper
+> body: a click on the chest makes the wash light the person at exactly this place. A click on the floor
+> counts as the chest of someone who stands closer to the camera, so the light misses the person. This
+> applies to positions and to calibration points. When a wash follows a person, Halo finds the right
+> height itself, and a click anywhere on the person is enough.
+
+- **Take control:** Halo takes control of the moving head. It stays dark until you choose a target.
+  "Position" is already chosen, so the next click in the picture lights a position.
 - **Position**, then click in the picture, at chest height of the person: the wash moves there in the
   dark, waits until it has arrived, fades in and stays.
 - **Person**, then click a person with a box: the wash follows them.
-- **Light off:** the wash fades out, but keeps its target and goes on following in the dark. **Light on**
-  lights it again. On a small card, the bulb does the same.
-- **Back to Lightkey:** the wash fades out, following ends, and the lighting software controls the moving
+- **The bulb** at the top right switches the light off: the wash fades out, but keeps its target and goes
+  on following in the dark. Another click lights it again. The bulb is yellow while the light is on.
+- **Release control:** the wash fades out, following ends, and the lighting software controls the moving
   head again.
-- **The sliders:** waiting time, maximum brightness, fade times, and whether the wash moves in the dark or
+- **The gear:** waiting time, maximum brightness, fade times, and whether the wash moves in the dark or
   lit. Changes apply at once, and until Halo is closed unless you store them.
 
 A cone of light in the colour of the card shows where each wash is aimed at. It is grey while the light is

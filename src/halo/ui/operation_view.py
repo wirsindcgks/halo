@@ -132,6 +132,8 @@ class OperationView(QWidget):
         self._heads: dict[str, MovingHead] = {}
         self._profiles: Collection[str] = ()
         self._selected: str | None = None
+        self._is_open = False
+        """Whether the card of the selected moving head shows all buttons."""
         self._modes: dict[str, Mode] = {}
         self._active: set[str] = set()
         self.video = OperationVideo()
@@ -208,7 +210,9 @@ class OperationView(QWidget):
             else:
                 self._active.discard(name)
             problem = self._problem(name, status.problem)
-            card.show_status(status, problem, name == self._selected, self._modes.get(name))
+            selected = name == self._selected
+            is_open = selected and self._is_open
+            card.show_status(status, problem, selected, is_open, self._modes.get(name))
             colour = self.layer.colours[name] if status.light else LIGHT_OFF
             if status.person is not None and followed.get(status.person, LIGHT_OFF) == LIGHT_OFF:
                 followed[status.person] = colour  # A lit wash counts more than a dark one.
@@ -255,8 +259,9 @@ class OperationView(QWidget):
             self._modes.pop(name, None)
         elif not self._problem(name, status.problem):
             self._engine.engage(name)
-            self._selected = name
-            self.layer.cards[name].raise_()
+            # So that the next click in the picture is enough to light a position.
+            self._modes[name] = Mode.POSITION
+            self._make_target(name)
         self.refresh()
 
     def _switch_light(self, name: str) -> None:
@@ -264,12 +269,21 @@ class OperationView(QWidget):
         self.refresh()
 
     def _select(self, name: str) -> None:
-        """A second click makes the card small again, to free the picture."""
-        self._selected = None if self._selected == name else name
+        """Open the card. A second click makes it small again, to free the picture."""
+        self._is_open = self._selected != name or not self._is_open
+        self._selected = name
         self.layer.cards[name].raise_()
         self.refresh()
 
+    def _make_target(self, name: str) -> None:
+        """Clicks in the picture belong to this moving head now. Its card stays as it is."""
+        if self._selected != name:
+            self._selected = name
+            self._is_open = False
+        self.layer.cards[name].raise_()
+
     def _choose_mode(self, name: str, mode: Mode) -> None:
+        self._make_target(name)
         self._modes[name] = mode
         self.refresh()
 

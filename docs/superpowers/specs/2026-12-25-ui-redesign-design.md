@@ -13,13 +13,16 @@ does, and the X did not say whether it switches off the light, the following or 
 **Main window:** a toolbar (configuration, camera, moving heads, calibrate, arrange), the camera picture in
 the whole rest, and below it one line with a hint and the detection rate.
 
-**Cards** lie on the picture. A small one has the name, the state as icon and text, and one quick button:
-engage, or light on and off. The selected one has all buttons: position, person, light, back to the lighting
-program, settings. Clicking the name of the selected card makes it small again, to free the picture.
+**Cards** lie on the picture. A small one has the name, the state as icon and text, and quick buttons: take
+control, or position, person and the light. Choosing a target there does not open the card.
+Taking control also chooses "Position", so that two clicks light a position. An open one has
+all buttons with their names: position, person, release control, and settings as a gear at the bottom right.
+The light is always the bulb at the top right, yellow while it is on. Clicking the name opens the card or
+makes it small again. The picture belongs to the moving head used last, whether its card is open or not.
 
 | State | Text |
 |---|---|
-| released | With Lightkey (the name of the OSC profile; "Released" when that is too long) |
+| released | Not controlled |
 | fading out before the release | Releasing… |
 | engaged, no target | Choose a target / Click a position / Click a person |
 | on the way | Moving… |
@@ -34,7 +37,7 @@ same part of the truss when the window changes. Cards are always kept inside the
 
 **Light off** fades out and keeps the target; the wash goes on following. **Light on** lights it again
 without the waiting time, because it is already there. Clicking a target always switches the light on. A
-person lost in the dark ends the target. **Back to Lightkey** fades out, ends the target and releases.
+person lost in the dark ends the target. **Release control** fades out, ends the target and releases.
 
 **In the picture:** each moving head has its own colour for the card, the circle at the target and a cone of
 light from the card to it. Circle, cone and the box of the person are grey while the light is off.

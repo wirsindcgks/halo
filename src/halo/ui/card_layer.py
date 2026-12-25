@@ -23,7 +23,7 @@ class CardLayer(QObject):
         self._translator = translator
         self._view = view
         self._places: list[tuple[float, float] | None] = []
-        self._known: list[tuple[str, str]] = []
+        self._known: list[str] = []
         self._arranging = False
         self.cards: dict[str, HeadCard] = {}
         self.colours: dict[str, str] = {}
@@ -41,7 +41,7 @@ class CardLayer(QObject):
         """Show these moving heads. Returns whether the cards are new."""
         heads = list(heads)
         self._places = [head.card for head in heads]
-        known = [(head.name, head.profile) for head in heads]
+        known = [head.name for head in heads]
         if known == self._known:
             return False
         self._known = known
@@ -49,9 +49,9 @@ class CardLayer(QObject):
             card.hide()
             card.deleteLater()
         self.cards = {}
-        for index, (name, program) in enumerate(known):
+        for index, name in enumerate(known):
             self.colours[name] = HEAD_COLOURS[index % len(HEAD_COLOURS)]
-            card = HeadCard(self._translator, name, program, index + 1, self.colours[name])
+            card = HeadCard(self._translator, name, index + 1, self.colours[name])
             card.setParent(self._view)
             card.set_arranging(self._arranging)
             card.dragged.connect(partial(self._put, card))
