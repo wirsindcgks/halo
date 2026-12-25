@@ -1,29 +1,17 @@
 """Calculates pan, tilt and zoom for a position in the picture from the calibration points."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
 
-from halo.core.devices import MovingHead
+from halo.core.devices import CalibrationPoint, MovingHead
 
 MIN_POINTS = 4
 MIN_DISTANCE = 0.005
 """Closer points are most likely one point that was set twice."""
 MIN_SPREAD = 0.01
 """How far the points must be away from one common line."""
-
-
-@dataclass(frozen=True)
-class CalibrationPoint:
-    """Pan, tilt and zoom that light this position in the picture."""
-
-    x: float
-    y: float
-    pan: float
-    tilt: float
-    zoom: float
 
 
 class CalibrationError(ValueError):

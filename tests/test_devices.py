@@ -4,7 +4,7 @@ import pytest
 
 from halo.config.model import Config
 from halo.config.schema import ConfigError, from_data, to_data
-from halo.core.devices import Addresses, InvalidDevice, MovingHead
+from halo.core.devices import Addresses, CalibrationPoint, InvalidDevice, MovingHead
 
 
 @pytest.mark.parametrize(
@@ -42,3 +42,9 @@ def test_devices_are_stored_in_the_configuration() -> None:
 def test_wrong_device_in_the_file_is_reported_with_its_place() -> None:
     with pytest.raises(ConfigError, match=r"heads\[0\]: .*pan"):
         from_data(Config, {"heads": [{"name": "A", "pan_range": [1, 0]}]})
+
+
+def test_calibration_is_stored_in_the_configuration() -> None:
+    points = (CalibrationPoint(0.1, 0.2, -30.5, 10, 15), CalibrationPoint(0.5, 0.5, 1, 2, 3))
+    config = Config(heads=(MovingHead("A", points=points),))
+    assert from_data(Config, to_data(config)) == config

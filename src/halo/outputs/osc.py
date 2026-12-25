@@ -14,11 +14,17 @@ class OscOutput(LightOutput):
     """Devices that are unknown or have a missing profile are ignored."""
 
     def __init__(self, profiles: Mapping[str, OscProfile], heads: Iterable[MovingHead]) -> None:
+        self._profiles = profiles
+        self.set_heads(heads)
+        self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self._socket.setblocking(False)
+
+    def set_heads(self, heads: Iterable[MovingHead]) -> None:
+        """Use the new addresses and ranges from now on. Sends nothing."""
+        profiles = self._profiles
         self._targets = {
             head.name: (head, profiles[head.profile]) for head in heads if head.profile in profiles
         }
-        self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self._socket.setblocking(False)
 
     def send(self, device: str, values: LightValues) -> None:
         if device not in self._targets:

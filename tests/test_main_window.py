@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from halo.config.model import Config
 from halo.config.store import ConfigStore
+from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.settings import SourceKind, VideoSource
 from halo.ui.i18n import Translator
 from halo.ui.main_window import MainWindow
@@ -104,6 +105,20 @@ def test_broken_file_is_only_overwritten_after_asking(
     window.change_config(CAMERA)
     assert (path.read_text(encoding="utf-8") == "video: [") is not overwrite
     assert window.config == CAMERA
+
+
+def test_calibration_is_opened_for_a_device_and_stored(
+    make_window: MakeWindow, tmp_path: Path
+) -> None:
+    window = make_window()
+    window.change_config(Config(heads=(MovingHead("A"), MovingHead("B"))))
+    actions = window.calibration_menu.actions()
+    assert [action.text() for action in actions] == ["A…", "B…"]
+    calibration = window.calibrate("B")
+    changed = MovingHead("B", points=(CalibrationPoint(0.1, 0.2, 1, 2, 30),))
+    calibration.changed.emit(changed)
+    calibration.close()
+    assert make_window().config.heads == (MovingHead("A"), changed)
 
 
 def test_broken_profile_is_shown_at_start(make_window: MakeWindow, tmp_path: Path) -> None:

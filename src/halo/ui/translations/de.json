@@ -59,5 +59,20 @@
   "head.error.pan_range": "Pan-Bereich: Das Minimum muss kleiner als das Maximum sein.",
   "head.error.tilt_range": "Tilt-Bereich: Das Minimum muss kleiner als das Maximum sein.",
   "head.error.zoom_range": "Zoom-Bereich: Das Minimum muss größer als 0 und kleiner als das Maximum sein.",
-  "head.error.address": "Eine Adresse muss mit / beginnen und darf keine Leerzeichen enthalten."
+  "head.error.address": "Eine Adresse muss mit / beginnen und darf keine Leerzeichen enthalten.",
+  "menu.calibration": "Kalibrieren",
+  "calibration.title": "Kalibrierung: {name}",
+  "calibration.drive": "Wash einschalten und live bewegen",
+  "calibration.pan": "Pan",
+  "calibration.tilt": "Tilt",
+  "calibration.zoom": "Zoom",
+  "calibration.keys": "Die Pfeiltasten bewegen den Wash um 1°, mit Umschalt um 0,1°.",
+  "calibration.take": "Werte für den gewählten Punkt übernehmen",
+  "calibration.delete": "Gewählten Punkt löschen",
+  "calibration.tip_points": "Zum Setzen eines Punktes ins Bild klicken. Mindestens 4 Punkte setzen, besser 6 bis 9, die äußeren nahe an den Ecken des erlaubten Bereichs.",
+  "calibration.tip_aim": "Eine Person steht auf dem Punkt. Den Wash auf den Oberkörper richten und den Zoom so einstellen, dass genau eine Person beleuchtet wird.",
+  "calibration.pan_apart": "Die Pan-Werte der Punkte liegen mehr als 360° auseinander. Der Wash würde den langen Weg nehmen. Alle Punkte innerhalb eines zusammenhängenden Pan-Bereichs anfahren.",
+  "calibration.error.too_few": "Es werden mindestens 4 Punkte benötigt.",
+  "calibration.error.too_close": "Zwei Punkte liegen übereinander. Einen davon verschieben oder löschen.",
+  "calibration.error.on_line": "Alle Punkte liegen auf einer Linie. Punkte im ganzen Bereich setzen."
 }

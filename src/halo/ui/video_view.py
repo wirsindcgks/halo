@@ -1,7 +1,7 @@
 """Shows the camera picture and reports clicks as relative positions."""
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QImage, QMouseEvent, QPainter, QPaintEvent
+from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QWidget
 
 from halo.core.interfaces import Frame
@@ -60,10 +60,27 @@ class VideoView(QWidget):
         if self._image is not None:
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             painter.drawImage(self.picture_rect(), self._image)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            self.paint_overlay(painter)
         if self.message:
             painter.setPen(Qt.GlobalColor.white)
             flags = Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap
             painter.drawText(self.rect(), flags, self.message)
+
+    def paint_overlay(self, painter: QPainter) -> None:
+        """Draw on top of the picture. For subclasses."""
+
+    def paint_label(self, painter: QPainter, at: QPointF, gap: float, text: str) -> None:
+        """Draw a text that can be read on every picture, beside the point: on its right, or on its
+        left when there is no space."""
+        box = painter.fontMetrics().size(0, text)
+        rect = QRectF(at.x() + gap, at.y() - gap, box.width() + 8, box.height() + 4)
+        if rect.right() > self.width():
+            rect.moveRight(at.x() - gap)
+        rect.moveBottom(min(rect.bottom(), self.height()))
+        painter.fillRect(rect, QColor(0, 0, 0, 170))
+        painter.setPen(Qt.GlobalColor.white)
+        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton or self._image is None:

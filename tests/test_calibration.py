@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from halo.core.calibration import CalibrationError, CalibrationPoint, Interpolator
-from halo.core.devices import MovingHead
+from halo.core.calibration import CalibrationError, Interpolator
+from halo.core.devices import CalibrationPoint, MovingHead
 
 HEAD = MovingHead("A", pan_range=(-270, 270), tilt_range=(-135, 135), zoom_range=(5, 60))
 
