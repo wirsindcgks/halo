@@ -20,6 +20,7 @@ Click **Moving heads** in the toolbar and add each moving head:
 
 - **Name:** the short name from Lightkey. The addresses are filled in from it.
 - **Profile:** Lightkey.
+- **Time for the full pan and tilt range:** optional, see [waiting time](usage.md#waiting-time).
 - **Pan, tilt and zoom range:** as in the manual of the moving head. A pan range of 540° goes from -270°
   to 270°.
 

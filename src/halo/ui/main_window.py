@@ -365,7 +365,9 @@ class MainWindow(QMainWindow):
         if self.wash_dialog is not None:
             self.wash_dialog.close()
             self.wash_dialog.deleteLater()
-        dialog = WashDialog(self._translator, name, self.engine.settings(name), self)
+        [head] = [head for head in self.config.heads if head.name == name]
+        settings = self.engine.settings(name)
+        dialog = WashDialog(self._translator, name, settings, self, calculated=head.is_timed)
         dialog.changed.connect(partial(self.engine.change_settings, name))
         dialog.save_clicked.connect(partial(self._store_wash_settings, name))
         self.wash_dialog = dialog

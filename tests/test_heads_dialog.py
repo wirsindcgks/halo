@@ -18,6 +18,8 @@ LEFT = MovingHead(
     pan_range=(-180, 200),
     tilt_range=(-90, 95),
     zoom_range=(8, 50),
+    pan_time=2.8,
+    tilt_time=1.75,
     invert_tilt=True,
     profile="Lightkey",
     addresses=PROFILES["Lightkey"].addresses("Left"),
@@ -32,6 +34,14 @@ def test_dialog_shows_and_returns_the_device(qapp: QApplication) -> None:
     dialog = make_dialog(LEFT)
     dialog.accept()
     assert dialog.head == LEFT
+
+
+def test_only_one_time_is_refused(qapp: QApplication) -> None:
+    dialog = make_dialog(LEFT)
+    dialog.times["tilt"].setValue(0)
+    dialog.accept()
+    assert dialog.head is None
+    assert "time" in dialog.error.text()
 
 
 def test_new_device_gets_the_addresses_of_the_profile(qapp: QApplication) -> None:

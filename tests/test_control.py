@@ -5,6 +5,7 @@ from fakes import FakeLightOutput
 
 from halo.core.control import Aim, HeadControl
 from halo.core.settings import WashSettings
+from halo.core.travel import Travel
 
 STEP = 0.1
 LEFT: Aim = (-30.0, 10.0, 15.0)
@@ -15,9 +16,9 @@ SETTINGS = WashSettings(wait_time=0.5, max_brightness=0.8, fade_in=0.4, fade_out
 class Rig:
     """Runs one moving head with a simulated clock."""
 
-    def __init__(self, settings: WashSettings = SETTINGS) -> None:
+    def __init__(self, settings: WashSettings = SETTINGS, travel: Travel | None = None) -> None:
         self.output = FakeLightOutput()
-        self.head = HeadControl("A", self.output, settings)
+        self.head = HeadControl("A", self.output, settings, travel)
         self.now = 100.0
 
     def run(self, seconds: float) -> list[tuple[Aim, float]]:
@@ -222,7 +223,13 @@ def test_times_of_zero_work() -> None:
 
 @pytest.mark.parametrize(
     "wrong",
-    [{"wait_time": -1.0}, {"fade_in": -1.0}, {"fade_out": -0.1}, {"max_brightness": 1.1}],
+    [
+        {"wait_time": -1.0},
+        {"reserve": -0.1},
+        {"fade_in": -1.0},
+        {"fade_out": -0.1},
+        {"max_brightness": 1.1},
+    ],
 )
 def test_wrong_settings_are_rejected(wrong: dict[str, float]) -> None:
     with pytest.raises(ValueError):
@@ -298,3 +305,69 @@ def test_light_needs_a_target() -> None:
     rig.run(1)
     rig.head.set_light(True)
     assert rig.run(1) == []
+
+
+TIMED = replace(SETTINGS, wait_time=9, reserve=0.2, fade_in=0, fade_out=0)
+
+
+def timed() -> Rig:
+    """Pan and tilt move at 100° per second."""
+    return Rig(TIMED, Travel((((-200, 200), 4), ((-100, 100), 2))))
+
+
+def dark_time(sent: list[tuple[Aim, float]], aim: Aim) -> float:
+    """How long the wash is dark with this aim before the light comes on."""
+    levels = [dimmer for sent_aim, dimmer in sent if sent_aim == aim]
+    return next(i for i, level in enumerate(levels) if level > 0) * STEP
+
+
+def test_calculated_time_replaces_the_fixed_one() -> None:
+    rig = timed()
+    rig.head.engage()
+    rig.head.go_to(LEFT)
+    # Unknown position: up to 230° of pan, then the reserve. The light follows one step later.
+    assert dark_time(rig.run(5), LEFT) == pytest.approx(2.3 + 0.2 + STEP)
+    rig.head.go_to(RIGHT)
+    assert dark_time(rig.run(5), RIGHT) == pytest.approx(0.6 + 0.2 + STEP)
+    rig.head.go_to(RIGHT)
+    assert dark_time(rig.run(5)[1:], RIGHT) == pytest.approx(0.2 + STEP, abs=STEP + 0.01)
+
+
+def test_new_target_on_the_way_counts_from_there() -> None:
+    rig = timed().lit()
+    rig.run(3)
+    rig.head.go_to((170.0, 10.0, 15.0))
+    rig.run(1.1)  # One step to go dark, then 1 s: about at 70°.
+    back: Aim = (50.0, 10.0, 15.0)
+    rig.head.go_to(back)
+    assert dark_time(rig.run(5), back) == pytest.approx(0.2 + 0.2 + STEP, abs=STEP + 0.01)
+
+
+def test_position_is_unknown_again_after_the_release() -> None:
+    rig = timed().lit()
+    rig.run(3)
+    rig.head.switch_off()
+    rig.run(1)
+    rig.head.go_to(LEFT)
+    assert dark_time(rig.run(5), LEFT) < 0.5  # Halo has kept it there.
+    rig.head.disengage()
+    rig.run(1)
+    rig.head.engage()
+    rig.head.go_to(LEFT)
+    assert dark_time(rig.run(5), LEFT) == pytest.approx(2.3 + 0.2 + STEP)
+
+
+def test_moving_target_is_lit_when_the_wash_has_caught_up() -> None:
+    rig = timed().lit()
+    rig.run(3)
+    rig.head.go_to((60.0, 10.0, 15.0))
+    first = None
+    for step in range(30):
+        pan = 60.0 + 2 * step  # 20° per second
+        rig.head.track((pan, 10.0, 15.0))
+        [(aim, dimmer)] = rig.run(STEP)
+        if step and dimmer and first is None:
+            first = step * STEP
+            assert aim[0] == pan
+    # 90° at 80° per second more than the target, and the reserve.
+    assert first == pytest.approx(90 / 80 + 0.2 + 2 * STEP, abs=STEP + 0.01)

@@ -57,7 +57,7 @@ to make it small again. The number keys take and release control.
   on following in the dark. Another click lights it again. The bulb is yellow while the light is on.
 - **Release control:** the wash fades out, following ends, and the lighting software controls the moving
   head again.
-- **The gear:** waiting time, maximum brightness, fade times, and whether the wash moves in the dark or
+- **The gear:** waiting time or reserve ([see below](#waiting-time)), maximum brightness, fade times, and whether the wash moves in the dark or
   lit. Changes apply at once, and until Halo is closed unless you store them.
 
 A cone of light in the colour of the card shows where each wash is aimed at. It is grey while the light is
@@ -73,6 +73,22 @@ click the right person to correct it.
 
 A red bar in the picture says when the camera delivers no new pictures. Washes at a position stay where
 they are; washes that follow a person fade out. Halo connects to the camera again by itself.
+
+### Waiting time
+
+At a new position, a wash stays dark until it has arrived. Moving heads do not report their position, so
+Halo waits for a fixed time, 2 s by default. It is better to let Halo calculate the time: after short moves
+the light comes on sooner, and after long ones not too early.
+
+1. Find out how long the moving head needs for its full pan range and for its full tilt range. Some manuals
+   say so. Otherwise move it from one end to the other in the lighting software, without a fade, and
+   measure the time with a stopwatch. Measure three times and use the longest time.
+2. Enter both times under **Moving heads**. Without them, the fixed waiting time applies.
+3. Try short and long moves. If the light comes on too early, raise the **reserve** in the settings of the
+   card. It covers accelerating, braking and zooming, 0.5 s by default.
+
+After Halo has taken control, it does not know the position yet. The first move takes as long as the way
+from the farther end of the range.
 
 ## 5. Adjust the detection
 

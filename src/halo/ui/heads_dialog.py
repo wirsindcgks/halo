@@ -27,6 +27,7 @@ from halo.ui.icons import icon
 from halo.ui.widgets import ok_cancel
 
 ADDRESSES = tuple(f.name for f in fields(Addresses))
+MAX_TIME = 60.0
 
 
 class HeadDialog(QDialog):
@@ -68,6 +69,17 @@ class HeadDialog(QDialog):
             row.addStretch()
             self.ranges[key] = boxes
             form.addRow(self._text(f"head.{key}_range"), row)
+        self.times: dict[str, QDoubleSpinBox] = {}
+        for key, seconds in (("pan", start.pan_time), ("tilt", start.tilt_time)):
+            box = QDoubleSpinBox()
+            box.setRange(0, max(MAX_TIME, seconds))
+            box.setSingleStep(0.1)
+            box.setSuffix(" s")
+            box.setSpecialValueText(self._text("head.time_unknown"))
+            box.setValue(seconds)
+            box.setToolTip(self._text("head.time_tip"))
+            self.times[key] = box
+            form.addRow(self._text(f"head.{key}_time"), box)
         self.invert_pan = QCheckBox(self._text("head.invert_pan"))
         self.invert_pan.setChecked(start.invert_pan)
         form.addRow("", self.invert_pan)
@@ -107,6 +119,8 @@ class HeadDialog(QDialog):
                 pan_range=self._range("pan"),
                 tilt_range=self._range("tilt"),
                 zoom_range=self._range("zoom"),
+                pan_time=self.times["pan"].value(),
+                tilt_time=self.times["tilt"].value(),
                 invert_pan=self.invert_pan.isChecked(),
                 invert_tilt=self.invert_tilt.isChecked(),
                 profile=self.profile.currentText(),

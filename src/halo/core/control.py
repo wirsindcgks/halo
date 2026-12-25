@@ -4,6 +4,7 @@ from enum import Enum, auto
 
 from halo.core.interfaces import LightOutput, LightValues
 from halo.core.settings import WashSettings
+from halo.core.travel import Travel
 
 type Aim = tuple[float, float, float]
 """Pan, tilt and zoom."""
@@ -33,8 +34,16 @@ class _Then(Enum):
 class HeadControl:
     """Controls one moving head. The operator's methods only set what `update` does next."""
 
-    def __init__(self, name: str, output: LightOutput, settings: WashSettings) -> None:
+    def __init__(
+        self,
+        name: str,
+        output: LightOutput,
+        settings: WashSettings,
+        travel: Travel | None = None,
+    ) -> None:
         self.settings = settings
+        self.travel = travel
+        """Calculates when the wash has arrived. Without it, a fixed time has to pass."""
         self._name = name
         self._output = output
         self._engaged = False
@@ -45,7 +54,12 @@ class HeadControl:
         self._aim: Aim = (0.0, 0.0, 0.0)
         self._next_aim = self._aim
         self._level = 0.0
+        self._sent_aim: Aim | None = None
+        """Where the wash is or moves to; `None` while the lighting software controls it."""
+        self._departed = False
+        """Whether the new target was sent."""
         self._waiting_since: float | None = None
+        """Start of the fixed time, or of the reserve after the calculated arrival."""
         self._last_update: float | None = None
 
     @property
@@ -120,14 +134,20 @@ class HeadControl:
         """Send the values for this moment. Call it evenly, about 40 times per second."""
         elapsed = 0.0 if self._last_update is None else now - self._last_update
         self._last_update = now
+        arrived = self._travel(elapsed)
         match self._phase:
             case _Phase.IDLE:
                 pass
             case _Phase.WAITING:
-                if self._waiting_since is None:
+                if self._waiting_since is None and (arrived or self.travel is None):
                     self._waiting_since = now
                 self._send()
-                if now - self._waiting_since >= self.settings.wait_time - TOLERANCE:
+                self._departed = True
+                wait = self.settings.wait_time if self.travel is None else self.settings.reserve
+                if (
+                    self._waiting_since is not None
+                    and now - self._waiting_since >= wait - TOLERANCE
+                ):
                     self._phase = _Phase.LIT
             case _Phase.LIT:
                 if self._light:
@@ -158,12 +178,25 @@ class HeadControl:
         elif self._then is _Then.RELEASE:
             self._output.release(self._name)
             self._used = False
+            self._sent_aim = None
+            if self.travel is not None:
+                self.travel.forget()
         self._then = _Then.IDLE
 
     def _start_waiting(self, aim: Aim) -> None:
         self._aim = aim
         self._phase = _Phase.WAITING
+        self._departed = False
         self._waiting_since = None
+
+    def _travel(self, elapsed: float) -> bool:
+        """Go on with the calculated move. Return whether the wash has reached its target.
+
+        A moving target counts as reached at the place that was sent last.
+        """
+        if self.travel is None or self._sent_aim is None:
+            return False
+        return self.travel.move(self._sent_aim[:2], elapsed) and self._departed
 
     def _fade_step(self, fade_time: float, elapsed: float) -> float:
         """How much the level changes. A fade over the full brightness takes the fade time."""
@@ -171,5 +204,6 @@ class HeadControl:
         return full * elapsed / fade_time if fade_time > 0 and full > 0 else 1.0
 
     def _send(self) -> None:
+        self._sent_aim = self._aim
         pan, tilt, zoom = self._aim
         self._output.send(self._name, LightValues(pan, tilt, zoom, self._level))

@@ -31,15 +31,18 @@ class WashSettings:
     """How a wash fades and moves. Times in seconds."""
 
     wait_time: float = 2.0
-    """Time in the dark at a new position before fading in, so that the wash has arrived."""
+    """Time in the dark at a new position before fading in, so that the wash has arrived. Only used
+    when the time cannot be calculated, see `MovingHead.is_timed`."""
     max_brightness: float = 1.0
     fade_in: float = 1.0
     fade_out: float = 1.0
     move_lit: bool = False
     """Move an active wash to a new position with the light on instead of dark."""
+    reserve: float = 0.5
+    """Added to the calculated time for accelerating, braking and zooming."""
 
     def __post_init__(self) -> None:
-        if min(self.wait_time, self.fade_in, self.fade_out) < 0:
+        if min(self.wait_time, self.fade_in, self.fade_out, self.reserve) < 0:
             raise ValueError("times must not be negative")
         if not 0 <= self.max_brightness <= 1:
             raise ValueError("max_brightness must be from 0 to 1")

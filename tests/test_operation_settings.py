@@ -32,6 +32,24 @@ def test_dialog_shows_and_reports_all_settings(qapp: QApplication) -> None:
     assert changes[-1] == WashSettings(2, 0.6, 1.5, 3, False)
 
 
+def test_dialog_shows_the_reserve_when_the_time_is_calculated(qapp: QApplication) -> None:
+    dialog = WashDialog(Translator("en"), "A", START, calculated=True)
+    changes: list[WashSettings] = []
+    dialog.changed.connect(changes.append)
+    assert dialog.wait_time.isHidden() and not dialog.reserve.isHidden()
+    dialog.reserve.setValue(0.8)
+    assert changes == [replace(START, reserve=0.8)]
+    dialog = WashDialog(Translator("en"), "A", START)
+    assert dialog.reserve.isHidden() and not dialog.wait_time.isHidden()
+
+
+def test_menu_shows_the_reserve_for_a_moving_head_with_times(make: Make) -> None:
+    operator = make(replace(HEAD, pan_time=3, tilt_time=2))
+    operator.card("A").settings_button.click()
+    dialog = operator.window.wash_dialog
+    assert dialog is not None and dialog.reserve.isVisible()
+
+
 def test_menu_opens_by_right_click_and_by_touch(make: Make) -> None:
     operator = make(HEAD)
     operator.card("A").settings_button.click()
