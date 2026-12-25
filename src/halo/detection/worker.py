@@ -1,6 +1,8 @@
 """Runs the person detection in the background, always on the newest frame."""
 
 import threading
+import time
+from collections import deque
 from collections.abc import Callable
 from enum import Enum, auto
 
@@ -34,6 +36,7 @@ class DetectionWorker:
         self._reader: FrameReader | None = None
         self._state = WorkerState.WAITING
         self._closing = False
+        self._finished: deque[float] = deque(maxlen=200)
         self.problem = ""
         # A daemon, because loading a model cannot be interrupted.
         self._thread = threading.Thread(target=self._run, name="detection", daemon=True)
@@ -42,6 +45,12 @@ class DetectionWorker:
     @property
     def state(self) -> WorkerState:
         return self._state
+
+    @property
+    def rate(self) -> int:
+        """Number of detections in the last second."""
+        now = time.perf_counter()
+        return sum(now - at <= 1 for at in tuple(self._finished))
 
     def set_reader(self, reader: FrameReader | None) -> None:
         self._reader = reader
@@ -79,6 +88,7 @@ class DetectionWorker:
                 continue
             try:
                 persons = detector.detect(frame)
+                self._finished.append(time.perf_counter())
                 if reader is self._reader:  # else the camera has changed meanwhile
                     self._on_result(frame, persons)
                 self._state = WorkerState.RUNNING

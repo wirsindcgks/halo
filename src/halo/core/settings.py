@@ -67,7 +67,12 @@ class AdvancedSettings:
     loss_time: float = 1.0
     """A wash fades out when its person was not detected for longer than this, in seconds."""
 
+    min_rate: float = 12.0
+    """Below this number of detections per second, a warning is shown."""
+
     def __post_init__(self) -> None:
+        if self.min_rate <= 0:
+            raise ValueError("min_rate must be above 0")
         if self.loss_time <= 0:
             raise ValueError("loss_time must be above 0")
         if not 0 <= self.smoothing <= 1:

@@ -102,5 +102,19 @@
   "wash.save": "Store as default values",
   "detection.loading": "The person detection is starting…",
   "detection.failed": "The person detection does not work. Positions can still be used. ({problem})",
-  "main.hint_person": "Click the person to follow. Click another person to correct a mix-up."
+  "main.hint_person": "Click the person to follow. Click another person to correct a mix-up.",
+  "detection.rate": "Detection: {rate} fps",
+  "detection.slow": "⚠ Detection too slow: {rate} fps",
+  "menu.advanced": "Advanced settings…",
+  "advanced.title": "Advanced settings",
+  "advanced.smoothing": "Smoothing (strong is calm, but slower)",
+  "advanced.loss_time": "Loss time until a wash fades out",
+  "advanced.min_rate": "Warning below detections per second",
+  "advanced.model": "Model of the detection",
+  "advanced.model_nano": "Nano (fastest)",
+  "advanced.model_small": "Small",
+  "advanced.model_medium": "Medium (most reliable)",
+  "advanced.resolution": "Resolution of the detection",
+  "advanced.note": "If the detection is too slow, choose a smaller model or a lower resolution. A new model is downloaded once. Changing the model or the resolution interrupts the detection for a few seconds.",
+  "advanced.reset": "Restore the start values"
 }

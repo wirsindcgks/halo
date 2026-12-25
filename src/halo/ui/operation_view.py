@@ -7,7 +7,7 @@ from functools import partial
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from halo.core.devices import MovingHead
 from halo.core.engine import Engine
@@ -95,7 +95,14 @@ class OperationView(QWidget):
         self._hint = QLabel()
         self._hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout = QVBoxLayout(self)
-        layout.addWidget(self.bar)
+        self.detection_status = QLabel()
+        """The rate of the detection, at the top right."""
+        top = QHBoxLayout()
+        top.addWidget(self.bar, 1)
+        top.addWidget(
+            self.detection_status, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight
+        )
+        layout.addLayout(top)
         layout.addWidget(self.video, 1)
         self.message = QLabel()
         """For the state of the detection."""
@@ -120,6 +127,17 @@ class OperationView(QWidget):
                 card.settings_clicked.connect(partial(self.settings_wanted.emit, name))
                 card.off_clicked.connect(partial(self._switch_off, name))
         self.refresh()
+
+    def show_detection_rate(self, rate: int, is_slow: bool) -> None:
+        key = "detection.slow" if is_slow else "detection.rate"
+        text = self._text(key, rate=rate)
+        if text != self.detection_status.text():
+            self.detection_status.setText(text)
+            self.detection_status.setStyleSheet(
+                "background: #e08000; color: black; font-weight: bold; padding: 6px"
+                if is_slow
+                else "padding: 6px"
+            )
 
     def refresh(self) -> None:
         """Show the current state of the engine."""
