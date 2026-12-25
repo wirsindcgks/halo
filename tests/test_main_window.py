@@ -14,6 +14,7 @@ from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.interfaces import DetectorError, Frame, PersonDetector, VideoInput
 from halo.core.settings import AdvancedSettings, SourceKind, VideoSource, WashSettings
 from halo.ui import main_window
+from halo.ui.calibration_window import CalibrationWindow
 from halo.ui.i18n import Translator
 from halo.ui.main_window import MainWindow
 
@@ -60,15 +61,42 @@ def choose(monkeypatch: pytest.MonkeyPatch, method: str, path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("language", "text"), [("en", "No camera selected"), ("de", "Keine Kamera ausgewählt")]
+    ("language", "text"), [("en", "1. Choose the camera"), ("de", "1. Kamera auswählen")]
 )
 def test_window_shows_texts_in_its_language(
     qapp: QApplication, tmp_path: Path, language: str, text: str
 ) -> None:
     window = MainWindow(Translator(language), ConfigStore(tmp_path))
     assert window.windowTitle() == "Halo Light"
-    assert window.video.message == text
+    assert window.guide.steps[0].text() == text
     window.close()
+
+
+def test_guide_leads_through_the_first_steps(
+    make_window: MakeWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = make_window()
+    window.show()
+    monkeypatch.setattr(main_window, "OpenCvInput", returning(StillCamera()))
+
+    def offered() -> list[bool]:
+        window.refresh()
+        return [step.isEnabled() for step in window.guide.steps]
+
+    assert offered() == [True, False, False]
+    camera = VideoSource(SourceKind.DEVICE, "7")
+    window.change_config(Config(video=camera))
+    assert offered() == [False, True, False]
+    window.change_config(Config(video=camera, heads=(MovingHead("A"),)))
+    assert offered() == [False, False, True]
+    window.guide.steps[2].click()
+    calibration = window.findChild(CalibrationWindow)
+    assert isinstance(calibration, CalibrationWindow) and "A" in calibration.windowTitle()
+    calibration.close()
+    points = tuple(CalibrationPoint(x, y, x, y, 20) for x in (0, 1) for y in (0, 1))
+    window.change_config(Config(video=camera, heads=(MovingHead("A", points=points),)))
+    window.refresh()
+    assert not window.guide.isVisible()
 
 
 def test_missing_camera_shows_a_message_with_its_address(make_window: MakeWindow) -> None:
@@ -80,8 +108,10 @@ def test_missing_camera_shows_a_message_with_its_address(make_window: MakeWindow
         assert time.perf_counter() < end
         QTest.qWait(10)
     window.change_config(Config())
+    window.show()
     window.refresh()
-    assert window.video.message == "No camera selected"
+    assert window.guide.isVisible()
+    assert window.video.message == ""
 
 
 def test_frozen_camera_is_shown_in_both_windows(

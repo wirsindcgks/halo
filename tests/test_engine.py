@@ -1,6 +1,7 @@
 import threading
 import time
 from collections.abc import Iterator
+from dataclasses import replace
 from itertools import chain, count, cycle, pairwise, repeat
 
 import pytest
@@ -279,19 +280,58 @@ def test_position_ends_following() -> None:
     assert engine.status("A").person is None
 
 
-def test_switched_off_wash_does_not_follow_any_more() -> None:
-    engine, output = make_engine()
-    engine.engage("A")
-    engine.see([seen(1, 0.3)], next(CLOCK))
-    engine.follow("A", 1)
-    run(engine)
-    engine.switch_off("A")
-    run(engine)
-    number = len(output.sent)
-    engine.see([seen(1, 0.4)], next(CLOCK))
-    run(engine)
-    assert len(output.sent) == number
-    assert engine.status("A").person is None
+def test_wash_follows_in_the_dark_until_the_light_is_switched_on() -> None:
+    walk = Walk(SLOW, 0.3, speed=0.15)
+    walk.go(1)
+    walk.engine.set_light("S", False)
+    assert walk.go(1)[-1] == 0
+    status = walk.engine.status("S")
+    assert (status.active, status.light, status.person) == (True, False, 1)
+    assert last_pan(walk.output, "S") == pytest.approx(100 * walk.x, abs=1.5)
+    walk.engine.set_light("S", True)
+    assert walk.go(0.2)[-1] == 1
+
+
+def test_choosing_the_same_person_again_switches_the_light_on() -> None:
+    walk = Walk(SLOW, 0.5)
+    walk.go(1)
+    walk.engine.set_light("S", False)
+    walk.go(1)
+    walk.engine.follow("S", 1)
+    assert walk.go(0.2)[-1] == 1
+
+
+def test_person_lost_in_the_dark_ends_the_target() -> None:
+    walk = Walk(SLOW, 0.5)
+    walk.go(1)
+    walk.engine.set_light("S", False)
+    walk.go(1)
+    walk.go(1.5, visible=False)
+    status = walk.engine.status("S")
+    assert (status.active, status.lost) == (False, True)
+    walk.engine.set_light("S", True)
+    assert walk.go(1) == []
+    walk.engine.follow("S", 1)
+    assert not walk.engine.status("S").lost
+    assert walk.go(1)[-1] == 1
+
+
+def test_lost_is_forgotten_after_the_release() -> None:
+    walk = Walk(SLOW, 0.5)
+    walk.go(1)
+    walk.go(2, visible=False)
+    assert walk.engine.status("S").lost
+    walk.engine.disengage("S")
+    walk.go(1)
+    assert not walk.engine.status("S").lost
+
+
+def test_moving_the_card_keeps_the_temporary_settings() -> None:
+    engine, _ = make_engine(A)
+    dim = replace(FAST, max_brightness=0.4)
+    engine.change_settings("A", dim)
+    engine.set_heads([replace(A, card=(0.5, 0.0))])
+    assert engine.settings("A") == dim
 
 
 def paced_steps(oversleep: Iterator[float], number: int) -> list[float]:

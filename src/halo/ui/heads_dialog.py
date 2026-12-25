@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from halo.core.devices import Addresses, InvalidDevice, MovingHead, Range
 from halo.outputs.profile import OscProfile
 from halo.ui.i18n import Translator
+from halo.ui.icons import icon
 from halo.ui.widgets import ok_cancel
 
 ADDRESSES = tuple(f.name for f in fields(Addresses))
@@ -167,10 +168,10 @@ class HeadsDialog(QDialog):
         self.resize(480, 360)
 
         self.list = QListWidget()
-        self.add_button = QPushButton(self._text("heads.add"))
-        self.edit_button = QPushButton(self._text("heads.edit"))
-        self.delete_button = QPushButton(self._text("heads.delete"))
-        close = QPushButton(self._text("dialog.close"))
+        self.add_button = QPushButton(icon("add"), self._text("heads.add"))
+        self.edit_button = QPushButton(icon("edit"), self._text("heads.edit"))
+        self.delete_button = QPushButton(icon("delete"), self._text("heads.delete"))
+        close = QPushButton(icon("check"), self._text("dialog.close"))
         self.add_button.clicked.connect(self._add)
         self.edit_button.clicked.connect(self._edit)
         self.list.itemDoubleClicked.connect(self._edit)

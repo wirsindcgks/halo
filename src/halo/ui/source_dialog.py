@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from halo.core.settings import SourceKind, VideoSource
 from halo.ui.i18n import Translator
+from halo.ui.icons import icon
 from halo.ui.widgets import ok_cancel
 
 
@@ -46,7 +47,7 @@ class SourceDialog(QDialog):
         elif source.kind is SourceKind.FILE:
             self.file.setText(source.address)
 
-        browse = QPushButton(self._text("source.browse"))
+        browse = QPushButton(icon("folder"), self._text("source.browse"))
         browse.clicked.connect(self._browse)
         file_row = QHBoxLayout()
         file_row.addWidget(self.file)
@@ -59,7 +60,12 @@ class SourceDialog(QDialog):
 
         # The pages are in the order of `SourceKind`.
         pages = QStackedWidget()
-        for page in (QWidget(), self.device, self.rtsp, file_page):
+        for content in (QWidget(), self.device, self.rtsp, file_page):
+            page = QWidget()
+            page_layout = QVBoxLayout(page)
+            page_layout.setContentsMargins(0, 0, 0, 0)
+            page_layout.addWidget(content)
+            page_layout.addStretch()
             pages.addWidget(page)
         self.kind.currentIndexChanged.connect(pages.setCurrentIndex)
         self.kind.setCurrentIndex(self.kind.findData(source.kind))

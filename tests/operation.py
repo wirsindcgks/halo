@@ -14,7 +14,7 @@ from halo.config.store import ConfigStore
 from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.interfaces import DetectorError, Frame, PersonDetector
 from halo.core.settings import AdvancedSettings, WashSettings
-from halo.ui.device_bar import HeadCard
+from halo.ui.head_card import HeadCard
 from halo.ui.i18n import Translator
 from halo.ui.main_window import MainWindow
 
@@ -49,7 +49,7 @@ class Operator:
 
     def card(self, name: str) -> HeadCard:
         self.refresh()
-        return self.window.bar.cards[name]
+        return self.window.cards.cards[name]
 
     def click(self, x: float, y: float) -> None:
         self.refresh()
@@ -65,6 +65,9 @@ class Operator:
 
     def last_pan(self, name: str) -> float | None:
         return next((v.pan for n, v in reversed(self.output.sent) if n == name), None)
+
+    def last_dimmer(self, name: str) -> float | None:
+        return next((v.dimmer for n, v in reversed(self.output.sent) if n == name), None)
 
 
 type Make = Callable[..., Operator]

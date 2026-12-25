@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from pythonosc.osc_packet import OscPacket, ParseError
 
 from halo.ui.i18n import Translator, choose_language
+from halo.ui.theme import apply_theme
 
 LOG_LINES = 5000
 
@@ -176,6 +177,7 @@ def parse_arguments(arguments: Sequence[str]) -> argparse.Namespace:
 def main() -> int:
     arguments = parse_arguments(sys.argv[1:])
     app = QApplication(sys.argv)
+    apply_theme(app)
     translator = Translator(choose_language(QLocale.system().uiLanguages()))
     try:
         receiver = OscReceiver(arguments.port)

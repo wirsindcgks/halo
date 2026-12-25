@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QSlider
 
 from halo.ui.i18n import Translator
+from halo.ui.icons import icon
 
 
 def ok_cancel(dialog: QDialog, translator: Translator) -> QDialogButtonBox:
@@ -11,7 +12,9 @@ def ok_cancel(dialog: QDialog, translator: Translator) -> QDialogButtonBox:
     box = QDialogButtonBox()
     ok = box.addButton(translator.text("dialog.ok"), QDialogButtonBox.ButtonRole.AcceptRole)
     ok.setDefault(True)
-    box.addButton(translator.text("dialog.cancel"), QDialogButtonBox.ButtonRole.RejectRole)
+    ok.setIcon(icon("check"))
+    cancel = box.addButton(translator.text("dialog.cancel"), QDialogButtonBox.ButtonRole.RejectRole)
+    cancel.setIcon(icon("cancel"))
     box.accepted.connect(dialog.accept)
     box.rejected.connect(dialog.reject)
     return box

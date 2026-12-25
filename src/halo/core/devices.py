@@ -56,6 +56,9 @@ class MovingHead:
     area: Area = ()
     """The wash only goes to positions in this area."""
     settings: WashSettings = field(default_factory=WashSettings)
+    card: tuple[float, float] | None = None
+    """Where the operator has put the card of the moving head: its top left corner, relative to the
+    picture. It may be beside the picture."""
 
     def __post_init__(self) -> None:
         if not self.name.strip():

@@ -6,8 +6,8 @@ with the real ones.
 1. Quit Lightkey and the OSC monitor: the stage uses the same port.
 2. Start the stage: `uv run python -m halo.tools.stage`
 3. Make a copy of [stage-simulation.yaml](../examples/stage-simulation.yaml), because Halo writes changes
-   into the opened file. Start Halo, choose File > Open configuration and open the copy.
-4. The picture of the simulated camera appears. Engage W1 and choose a position or a person, as described
+   into the opened file. Start Halo, choose "Open configuration" in the menu at the top left and open the copy.
+4. The picture of the simulated camera appears. Take control of W1 and choose a position or a person, as described
    in [Set up and use Halo](usage.md#4-operate). The light shows in the window of the stage and in Halo.
 
 ## The stage

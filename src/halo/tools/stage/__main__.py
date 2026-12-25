@@ -18,6 +18,7 @@ from halo.tools.stage.renderer import use_opengl
 from halo.tools.stage.rtsp import PORT, RtspServer
 from halo.tools.stage.window import StageWindow
 from halo.ui.i18n import Translator, choose_language
+from halo.ui.theme import apply_theme
 
 
 def parse_arguments(arguments: Sequence[str]) -> tuple[argparse.Namespace, Camera]:
@@ -45,6 +46,7 @@ def main() -> int:
         return 0
     use_opengl()
     app = QApplication(sys.argv)
+    apply_theme(app)
     translator = Translator(choose_language(QLocale.system().uiLanguages()))
     port = arguments.osc_port
     try:
