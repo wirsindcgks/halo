@@ -23,5 +23,12 @@
   "source.repeat": "Repeat",
   "source.browse": "Browse…",
   "dialog.ok": "OK",
-  "dialog.cancel": "Cancel"
+  "dialog.cancel": "Cancel",
+  "monitor.name": "OSC monitor",
+  "monitor.title": "OSC monitor – port {port}",
+  "monitor.address": "Address",
+  "monitor.values": "Values",
+  "monitor.count": "Messages",
+  "monitor.rate": "Per second",
+  "monitor.port_used": "Port {port} cannot be used. Is another program, such as Lightkey, using it?\n\n{problem}"
 }

@@ -23,5 +23,12 @@
   "source.repeat": "Wiederholen",
   "source.browse": "Durchsuchen…",
   "dialog.ok": "OK",
-  "dialog.cancel": "Abbrechen"
+  "dialog.cancel": "Abbrechen",
+  "monitor.name": "OSC-Monitor",
+  "monitor.title": "OSC-Monitor – Port {port}",
+  "monitor.address": "Adresse",
+  "monitor.values": "Werte",
+  "monitor.count": "Nachrichten",
+  "monitor.rate": "Pro Sekunde",
+  "monitor.port_used": "Port {port} kann nicht verwendet werden. Benutzt ihn ein anderes Programm, zum Beispiel Lightkey?\n\n{problem}"
 }

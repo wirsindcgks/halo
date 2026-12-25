@@ -16,6 +16,7 @@ Needs Python 3.12 and [uv](https://docs.astral.sh/uv/).
 ```
 uv sync
 uv run python -m halo
+uv run python -m halo.tools.osc_monitor   # shows the OSC messages Halo sends
 uv run python -m pytest
 uv run python -m pyright
 uv run ruff check

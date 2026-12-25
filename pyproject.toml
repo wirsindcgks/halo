@@ -15,6 +15,7 @@ dependencies = [
 
 [project.scripts]
 halo = "halo.app:main"
+halo-osc-monitor = "halo.tools.osc_monitor:main"
 
 [dependency-groups]
 dev = [
