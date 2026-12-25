@@ -17,7 +17,7 @@ real moving heads, with Lightkey or on a stage.
 - **Person mode:** click a person. The wash follows them and fades out when the person is lost or leaves
   the allowed area.
 - Several washes at the same time, each with its own calibration, allowed area and fade times.
-- Nothing is sent to the lighting software until you engage a moving head.
+- Nothing is sent to the lighting software until you take control of a moving head.
 - User interface in English and German, depending on the language of the system.
 
 ## What you need
@@ -30,12 +30,15 @@ real moving heads, with Lightkey or on a stage.
 
 ## Start
 
-With Python 3.12 and [uv](https://docs.astral.sh/uv/), in the folder of Halo:
+[Install Halo](docs/installation.md) first. In short, with Python 3.12 and
+[uv](https://docs.astral.sh/uv/), in the folder of Halo:
 
 ```
 uv sync
 uv run python -m halo
 ```
+
+No camera or moving heads at hand? [Try Halo with a simulated stage](docs/simulation.md).
 
 ## Documentation
 

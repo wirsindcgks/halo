@@ -3,12 +3,42 @@
 The simulated stage takes the place of the camera, Lightkey and the moving heads. Halo works with it as
 with the real ones.
 
+## Start
+
+[Install Halo](installation.md) first. The stage and Halo are two programs that run at the same time, so you
+need two terminals, both in the folder of Halo. On Windows, write `py -3.12 -m uv` instead of `uv` if uv does
+not run directly.
+
 1. Quit Lightkey and the OSC monitor: the stage uses the same port.
-2. Start the stage: `uv run python -m halo.tools.stage`
-3. Make a copy of [stage-simulation.yaml](../examples/stage-simulation.yaml), because Halo writes changes
-   into the opened file. Start Halo, choose "Open configuration" in the menu at the top left and open the copy.
-4. The picture of the simulated camera appears. Take control of W1 and choose a position or a person, as described
+2. Copy the [configuration for the stage](../examples/stage-simulation.yaml) into your user folder, because
+   Halo writes changes into the opened file. In PowerShell, and in the terminal of macOS and Linux:
+
+   ```
+   cp examples/stage-simulation.yaml ~/my-stage.yaml
+   ```
+
+3. Start the stage in the first terminal, and leave it open:
+
+   ```
+   uv run python -m halo.tools.stage
+   ```
+
+4. Start Halo in the second terminal:
+
+   ```
+   uv run python -m halo
+   ```
+
+5. In Halo, choose "Open configuration" in the menu at the top left and open `my-stage.yaml` in your user
+   folder. Halo opens it again by itself at the next start.
+6. The picture of the simulated camera appears. Take control of W1 and choose a position or a person, as described
    in [Set up and use Halo](usage.md#4-operate). The light shows in the window of the stage and in Halo.
+
+Positions work at once. The person detection needs some time after each start, about half a minute on a
+laptop, and downloads its model the first time. Until then, Halo says that it is starting.
+
+If there is no picture, check that the window of the stage is still open. It says "Halo is watching" when
+Halo is connected.
 
 ## The stage
 
@@ -41,3 +71,14 @@ also calibrate by hand, as on a real stage.
 From the truss, persons at the front edge are seen at 65° from above. In tests with real videos and with
 this simulation, the default resolution of 640 lost many persons, above all in the dark. The configuration
 of the simulation therefore uses 1280, which needs about three to four times the computing time.
+
+Without a graphics card, this can be too slow: Halo warns below 12 detections per second. Measured on a
+laptop without one:
+
+| Resolution | CPU | OpenVINO |
+|---|---|---|
+| 1280 | 4 | 10 |
+| 640 | 10 | 33 |
+
+So [install OpenVINO](installation.md#faster-person-detection) first. If that is not enough, choose a lower
+resolution in "Advanced settings", which loses more persons.

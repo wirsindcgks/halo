@@ -4,6 +4,9 @@ Halo runs from its source code; there is no installer yet. You need Python 3.12,
 [Git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/getting-started/installation/), which
 installs everything else into the folder of Halo.
 
+The repository is private: you need a GitHub account with access to it, and Git asks you to log in when you
+clone. `-b develop` in the commands below gets the current state, because there is no release yet.
+
 These steps follow from the automatic tests on all three systems and from use on Windows 11. They have
 not been tried on freshly installed systems yet.
 
@@ -14,7 +17,7 @@ not been tried on freshly installed systems yet.
 
    ```
    py -3.12 -m pip install uv
-   git clone https://github.com/wirsindcgks/halo.git
+   git clone -b develop https://github.com/wirsindcgks/halo.git
    cd halo
    py -3.12 -m uv sync
    py -3.12 -m uv run python -m halo
@@ -22,7 +25,10 @@ not been tried on freshly installed systems yet.
 
 Windows 11 with Smart App Control blocks unsigned programs, among them the Python builds that uv
 downloads and `uv.exe`. That is why Python comes from python.org here and uv is started with
-`py -3.12 -m uv`. If uv runs directly on your computer, `uv` is enough, as in the other guides.
+`py -3.12 -m uv`. If uv runs directly on your computer, `uv` is enough.
+
+All other commands in these guides start with `uv`. If it does not run directly, write `py -3.12 -m uv`
+instead, for example `py -3.12 -m uv sync`.
 
 ## macOS
 
@@ -31,7 +37,7 @@ downloads and `uv.exe`. That is why Python comes from python.org here and uv is 
 2. In the Terminal:
 
    ```
-   git clone https://github.com/wirsindcgks/halo.git
+   git clone -b develop https://github.com/wirsindcgks/halo.git
    cd halo
    uv sync
    uv run python -m halo
@@ -51,7 +57,7 @@ Halo needs the first one for a camera on the Mac, and the second one for a netwo
 2. In a terminal:
 
    ```
-   git clone https://github.com/wirsindcgks/halo.git
+   git clone -b develop https://github.com/wirsindcgks/halo.git
    cd halo
    uv sync
    uv run python -m halo
@@ -59,6 +65,11 @@ Halo needs the first one for a camera on the Mac, and the second one for a netwo
 
 uv downloads Python 3.12 if your distribution has another version. On Linux, the download is several
 gigabytes, because PyTorch comes with the libraries for NVIDIA graphics cards.
+
+## Try it without a camera
+
+[The simulated stage](simulation.md) takes the place of the camera, the lighting software and the moving
+heads.
 
 ## Faster person detection
 
