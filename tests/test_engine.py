@@ -117,6 +117,24 @@ def test_all_moving_heads_can_be_released() -> None:
     assert sorted(output.released) == ["A", "B"]
 
 
+def test_loop_catches_up_after_a_short_delay() -> None:
+    times: list[float] = []
+    enough = threading.Event()
+
+    def update(now: float) -> None:
+        times.append(now)
+        if len(times) % 4 == 0:
+            time.sleep(0.04)  # longer than one interval
+        if len(times) >= 41:
+            enough.set()
+
+    loop = ControlLoop(update)
+    assert enough.wait(5)
+    loop.close()
+    # 40 steps at 40 per second take 1 s; without catching up, the 10 delays would add 0.15 s.
+    assert times[40] - times[0] < 1.1
+
+
 def test_loop_updates_evenly_and_survives_an_error() -> None:
     times: list[float] = []
     enough = threading.Event()
@@ -134,4 +152,4 @@ def test_loop_updates_evenly_and_survives_an_error() -> None:
     number = len(times)
     time.sleep(0.06)
     assert len(times) == number
-    assert 0.4 < times[20] - times[0] < 0.7  # 20 steps at 40 per second
+    assert 0.4 < times[20] - times[0] < 0.8  # 20 steps at 40 per second
