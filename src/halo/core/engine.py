@@ -136,8 +136,15 @@ class Engine:
 class ControlLoop:
     """Calls `update` evenly in its own thread, undisturbed by a busy user interface."""
 
-    def __init__(self, update: Callable[[float], None]) -> None:
+    def __init__(
+        self,
+        update: Callable[[float], None],
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self._update = update
+        self._clock = clock
+        self._sleep = sleep
         self._closing = False
         self._thread = threading.Thread(target=self._run, name="control", daemon=True)
         self._thread.start()
@@ -148,15 +155,13 @@ class ControlLoop:
 
     def _run(self) -> None:
         interval = 1 / UPDATES_PER_SECOND
-        due = time.monotonic()
+        due = self._clock()
         while not self._closing:
-            now = time.monotonic()
+            now = self._clock()
             try:
                 self._update(now)
             except Exception:
                 logging.getLogger(__name__).exception("update failed")
-            due += interval
-            now = time.monotonic()
-            if now > due + 2 * interval:
-                due = now  # Too late to catch up without a burst of messages.
-            time.sleep(max(due - now, 0))
+            # After a long delay, go on from now: a burst of late messages would help nobody.
+            due = (now if now > due + interval else due) + interval
+            self._sleep(max(due - self._clock(), 0))
