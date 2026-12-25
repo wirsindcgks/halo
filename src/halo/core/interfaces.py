@@ -42,11 +42,11 @@ class LightValues:
     """What one moving head should do. The output module converts the units for its target."""
 
     pan: float
-    """Degrees."""
+    """Degrees, 0 is the middle of the range."""
     tilt: float
-    """Degrees."""
+    """Degrees, 0 is the middle of the range."""
     zoom: float
-    """From 0 to 255, without a unit. Not rounded, so that it can change smoothly."""
+    """Beam angle in degrees."""
     dimmer: float
     """From 0 (dark) to 1 (full)."""
 
