@@ -44,6 +44,7 @@ uv run python -m halo
 - [Set up Lightkey](docs/lightkey.md)
 - [OSC profiles for other lighting programs](docs/osc-profiles.md)
 - [Example configuration](examples/halo.yaml)
+- [Try Halo with a simulated stage](docs/simulation.md)
 
 ## Privacy
 
@@ -57,6 +58,7 @@ the model of the person detection, once. The usage statistics of the libraries i
 uv sync
 uv run python -m halo
 uv run python -m halo.tools.osc_monitor   # shows the OSC messages Halo sends
+uv run python -m halo.tools.stage         # simulated stage with camera and moving heads
 uv run python -m pytest
 uv run python -m pyright
 uv run ruff check
@@ -68,4 +70,5 @@ request and for `develop`. The structure of the code is described in [CLAUDE.md]
 
 ## License
 
-[AGPL-3.0](LICENSE)
+[AGPL-3.0](LICENSE). The figures of the simulated stage are from Microsoft Rocketbox
+([MIT](src/halo/tools/stage/figures/README.md)).

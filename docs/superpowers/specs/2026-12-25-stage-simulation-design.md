@@ -60,7 +60,7 @@ for it. The picture has noise like a real camera; Halo reports a picture that ne
 
 ## Configuration
 
-`examples/stage-simulation.yaml`: both moving heads with 15 calculated calibration points for a target
+`examples/stage-simulation.yaml`: both moving heads with 21 (7 x 3) calculated calibration points for a target
 1.1 m above the stage, the stage as the allowed area, and model nano with resolution 1280, which found
 clearly more persons from above than 640. A test compares the file with the calculated values.
 `--write-config` writes one for another camera position.
