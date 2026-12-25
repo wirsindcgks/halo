@@ -26,7 +26,8 @@ start programs in `.venv/Scripts`. Install Python 3.12 from python.org and use t
 ## Package layout (`src/halo/`)
 
 - `core/`: interfaces and control logic (calibration, allowed area, smoothing, fades). No Qt, camera,
-  detection or network code; `tests/test_architecture.py` checks this.
+  detection or network code, and NumPy as the only third-party package; `tests/test_architecture.py`
+  checks this. `interfaces.py` has the interfaces of the input, detection and output modules.
 - `inputs/`: video input modules
 - `detection/`: person detection. Only this package may depend on Ultralytics (AGPL-3.0), so that the
   model can be replaced later.
@@ -38,5 +39,9 @@ start programs in `.venv/Scripts`. Install Python 3.12 from python.org and use t
 
 ## Project rules
 
+- Units: lengths in meters, times in seconds, pan, tilt and zoom in degrees, dimmer from 0 to 1.
+- Positions in the picture, also those of the calibration points, are relative: 0, 0 is the top left
+  corner and 1, 1 the bottom right one.
+- A calibration point stores pan, tilt and zoom; all three are interpolated between the points.
 - Add a dependency only in the issue that needs it.
 - The program sends nothing to the lighting software until the operator activates a moving head.
