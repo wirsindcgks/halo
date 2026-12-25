@@ -20,7 +20,6 @@ class OscOutput(LightOutput):
         self._socket.setblocking(False)
 
     def set_heads(self, heads: Iterable[MovingHead]) -> None:
-        """Use the new addresses and ranges from now on. Sends nothing."""
         profiles = self._profiles
         self._targets = {
             head.name: (head, profiles[head.profile]) for head in heads if head.profile in profiles

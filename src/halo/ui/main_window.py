@@ -1,5 +1,6 @@
 """The main window."""
 
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -13,31 +14,39 @@ from halo.config.schema import ConfigError
 from halo.config.store import BrokenFileError, ConfigStore
 from halo.core.devices import MovingHead
 from halo.core.engine import ControlLoop, Engine
+from halo.core.interfaces import LightOutput
 from halo.core.settings import SourceKind, VideoSource
 from halo.inputs.opencv import OpenCvInput
 from halo.inputs.reader import FrameReader, ReaderState
 from halo.outputs.osc import OscOutput
-from halo.outputs.profile import load_profiles
+from halo.outputs.profile import OscProfile, load_profiles
 from halo.ui.calibration_window import CalibrationWindow
 from halo.ui.heads_dialog import HeadsDialog
 from halo.ui.i18n import Translator
+from halo.ui.operation_view import OperationView
 from halo.ui.source_dialog import SourceDialog
-from halo.ui.video_view import VideoView
 
 REFRESH_MS = 15
 """Fast enough to show each camera frame soon after it arrives."""
 
 
+def _osc_output(profiles: Mapping[str, OscProfile]) -> LightOutput:
+    return OscOutput(profiles, ())
+
+
 class MainWindow(QMainWindow):
-    def __init__(self, translator: Translator, store: ConfigStore) -> None:
+    def __init__(
+        self,
+        translator: Translator,
+        store: ConfigStore,
+        make_output: Callable[[Mapping[str, OscProfile]], LightOutput] = _osc_output,
+    ) -> None:
         super().__init__()
         self._translator = translator
         self._text = translator.text
         self._store = store
         self.setWindowTitle(self._text("main.title"))
         self.resize(1280, 720)
-        self.video = VideoView()
-        self.setCentralWidget(self.video)
         self._source = VideoSource()
         self._reader: FrameReader | None = None
 
@@ -48,6 +57,8 @@ class MainWindow(QMainWindow):
         self.source_action = menu.addAction(self._text("menu.source"), self._choose_source)
 
         menu = self.menuBar().addMenu(self._text("menu.setup"))
+        self._locked_note = menu.addAction(self._text("menu.locked"))
+        self._locked_note.setEnabled(False)
         self.heads_action = menu.addAction(self._text("menu.heads"), self._edit_heads)
         self.calibration_menu = menu.addMenu(self._text("menu.calibration"))
 
@@ -60,8 +71,12 @@ class MainWindow(QMainWindow):
             notices.append(self._text("config.broken_profiles", problem="\n".join(problems)))
         if notices:
             self.show_notice("\n\n".join(notices))
-        self._output = OscOutput(self._profiles, self.config.heads)
+        self._output = make_output(self._profiles)
         self.engine = Engine(self._output)
+        self._operation = OperationView(translator, self.engine)
+        self.bar = self._operation.bar
+        self.video = self._operation.video
+        self.setCentralWidget(self._operation)
         self._control = ControlLoop(self.engine.update)
         self._closing = False
         self._calibration: CalibrationWindow | None = None
@@ -98,6 +113,8 @@ class MainWindow(QMainWindow):
             return
         if self._calibration is not None:
             self._calibration.view.show_frame(None if self._reader is None else self._reader.latest)
+        self._operation.refresh()
+        self._lock_setup(not self.engine.all_released)
         address = self._source.shown_address
         if self._reader is None:
             self.video.show_frame(None)
@@ -111,6 +128,13 @@ class MainWindow(QMainWindow):
                 self.video.show_message(self._text("main.camera_failed", address=address))
             case ReaderState.LIVE | ReaderState.ENDED:
                 self.video.show_message("")
+
+    def _lock_setup(self, locked: bool) -> None:
+        """Moving heads must not change while Halo controls them."""
+        self._locked_note.setVisible(locked)
+        self.open_action.setEnabled(not locked)
+        self.heads_action.setEnabled(not locked)
+        self.calibration_menu.setEnabled(not locked and bool(self.config.heads))
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Release all moving heads first; `refresh` closes the window when that is done."""
@@ -132,8 +156,8 @@ class MainWindow(QMainWindow):
         # The engine first: it still releases moving heads that are gone.
         self.engine.set_heads(self.config.heads)
         self._output.set_heads(self.config.heads)
+        self._operation.set_heads(self.config.heads, self._profiles)
         self.calibration_menu.clear()
-        self.calibration_menu.setEnabled(bool(self.config.heads))
         for head in self.config.heads:
             action = self.calibration_menu.addAction(f"{head.name}…")
             action.triggered.connect(partial(self.calibrate, head.name))

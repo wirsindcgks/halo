@@ -26,7 +26,7 @@ class VideoView(QWidget):
         self._image: QImage | None = None
         self.message = ""
         """Shown over the picture, for example when the camera is missing."""
-        self._area: Area = ()
+        self.area: Area = ()
         self.setMinimumSize(320, 180)
 
     def show_frame(self, frame: Frame | None) -> None:
@@ -50,8 +50,8 @@ class VideoView(QWidget):
 
     def show_area(self, area: Area) -> None:
         """Darken the picture outside the area. An unfinished area is not shown."""
-        if area != self._area:
-            self._area = area
+        if area != self.area:
+            self.area = area
             self.update()
 
     def picture_rect(self) -> QRectF:
@@ -86,9 +86,9 @@ class VideoView(QWidget):
             painter.drawText(self.rect(), flags, self.message)
 
     def _paint_area(self, painter: QPainter) -> None:
-        if len(self._area) < MIN_CORNERS:
+        if len(self.area) < MIN_CORNERS:
             return
-        area = QPolygonF([self.to_widget(*corner) for corner in self._area])
+        area = QPolygonF([self.to_widget(*corner) for corner in self.area])
         area.append(area.first())
         # Two overlapping shapes in one path: only what is in exactly one of them is filled.
         outside = QPainterPath()

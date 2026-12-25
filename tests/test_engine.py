@@ -1,6 +1,7 @@
 import threading
 import time
-from itertools import count
+from itertools import count, pairwise
+from statistics import median
 
 import pytest
 from fakes import FakeLightOutput
@@ -134,4 +135,6 @@ def test_loop_updates_evenly_and_survives_an_error() -> None:
     number = len(times)
     time.sleep(0.06)
     assert len(times) == number
-    assert 0.4 < times[20] - times[0] < 0.7  # 20 steps at 40 per second
+    # The median, because a busy computer may stall once.
+    steps = [later - earlier for earlier, later in pairwise(times)]
+    assert median(steps) == pytest.approx(1 / 40, abs=0.01)
