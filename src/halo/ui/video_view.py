@@ -27,6 +27,8 @@ class VideoView(QWidget):
         self.message = ""
         """Shown over the picture, for example when the camera is missing."""
         self.area: Area = ()
+        self.area_edge: QColor | None = QColor(211, 211, 211)
+        """Without a colour, the area is only shown by the darker picture around it."""
         self.setMinimumSize(320, 180)
 
     def show_frame(self, frame: Frame | None) -> None:
@@ -107,8 +109,9 @@ class VideoView(QWidget):
         outside.addRect(self.picture_rect())
         outside.addPolygon(area)
         painter.fillPath(outside, QColor(0, 0, 0, 80))
-        painter.setPen(QPen(QColor(211, 211, 211), 2))
-        painter.drawPolyline(area)
+        if self.area_edge is not None:
+            painter.setPen(QPen(self.area_edge, 2))
+            painter.drawPolyline(area)
 
     def paint_overlay(self, painter: QPainter) -> None:
         """Draw on top of the picture. For subclasses."""

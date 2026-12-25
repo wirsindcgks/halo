@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from halo.core.settings import WashSettings
 from halo.ui.i18n import Translator
+from halo.ui.icons import icon
 from halo.ui.widgets import slider_box
 
 TOUCH_HEIGHT = 44
@@ -46,8 +47,8 @@ class WashDialog(QDialog):
         self.fade_in = self._row("fade_in", settings.fade_in, fade_limit, " s", 1)
         self.fade_out = self._row("fade_out", settings.fade_out, fade_limit, " s", 1)
 
-        self.move_dark = QPushButton(self._text("wash.move_dark"))
-        self.move_lit = QPushButton(self._text("wash.move_lit"))
+        self.move_dark = QPushButton(icon("light_off"), self._text("wash.move_dark"))
+        self.move_lit = QPushButton(icon("light_on"), self._text("wash.move_lit"))
         group = QButtonGroup(self)
         moves = QHBoxLayout()
         for button in (self.move_dark, self.move_lit):
@@ -63,9 +64,9 @@ class WashDialog(QDialog):
         note = QLabel(self._text("wash.note"))
         note.setWordWrap(True)
         self._grid.addWidget(note, row + 1, 0, 1, 3)
-        self.save_button = QPushButton(self._text("wash.save"))
+        self.save_button = QPushButton(icon("save"), self._text("wash.save"))
         self.save_button.clicked.connect(self.save_clicked)
-        close = QPushButton(self._text("dialog.close"))
+        close = QPushButton(icon("check"), self._text("dialog.close"))
         close.clicked.connect(self.close)
         buttons = QHBoxLayout()
         buttons.addWidget(self.save_button)

@@ -6,9 +6,20 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QCloseEvent
-from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QMainWindow, QMessageBox
+from PySide6.QtWidgets import (
+    QDialog,
+    QFileDialog,
+    QLabel,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QSizePolicy,
+    QToolBar,
+    QToolButton,
+    QWidget,
+)
 
 from halo.config.model import Config
 from halo.config.schema import ConfigError
@@ -26,8 +37,10 @@ from halo.outputs.profile import OscProfile, load_profiles
 from halo.tracking.tracker import Tracker
 from halo.ui.advanced_dialog import AdvancedDialog
 from halo.ui.calibration_window import CalibrationWindow
+from halo.ui.guide import Guide
 from halo.ui.heads_dialog import HeadsDialog
 from halo.ui.i18n import Translator
+from halo.ui.icons import icon
 from halo.ui.operation_view import OperationView
 from halo.ui.source_dialog import SourceDialog
 from halo.ui.video_view import VideoView
@@ -60,20 +73,6 @@ class MainWindow(QMainWindow):
         self._source = VideoSource()
         self._reader: FrameReader | None = None
 
-        menu = self.menuBar().addMenu(self._text("menu.file"))
-        self.open_action = menu.addAction(self._text("menu.open"), self._open)
-        self.save_as_action = menu.addAction(self._text("menu.save_as"), self._save_as)
-        menu = self.menuBar().addMenu(self._text("menu.camera"))
-        self.source_action = menu.addAction(self._text("menu.source"), self._choose_source)
-
-        menu = self.menuBar().addMenu(self._text("menu.setup"))
-        self._locked_note = menu.addAction(self._text("menu.locked"))
-        self._locked_note.setEnabled(False)
-        self.heads_action = menu.addAction(self._text("menu.heads"), self._edit_heads)
-        self.calibration_menu = menu.addMenu(self._text("menu.calibration"))
-
-        menu.addAction(self._text("menu.advanced"), self._edit_advanced)
-
         notices: list[str] = []
         problem = store.open_last()
         if problem is not None:
@@ -88,8 +87,14 @@ class MainWindow(QMainWindow):
         self._operation = OperationView(translator, self.engine)
         self._operation.settings_wanted.connect(self._show_wash_settings)
         self.wash_dialog: WashDialog | None = None
-        self.bar = self._operation.bar
+        self._operation.card_moved.connect(self._move_card)
+        self.cards = self._operation.layer
         self.video = self._operation.video
+        self.guide = Guide(translator, self.video)
+        self.guide.camera_clicked.connect(self._choose_source)
+        self.guide.heads_clicked.connect(self._edit_heads)
+        self.guide.calibrate_clicked.connect(self._calibrate_next)
+        self._make_toolbar()
         self.setCentralWidget(self._operation)
         self._control = ControlLoop(self.engine.update)
         self._closing = False
@@ -106,6 +111,55 @@ class MainWindow(QMainWindow):
         self._timer.timeout.connect(self.refresh)
         self._timer.start(REFRESH_MS)
         self.refresh()
+
+    def _make_toolbar(self) -> None:
+        bar = QToolBar()
+        bar.setMovable(False)
+        bar.setIconSize(QSize(20, 20))
+        bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.addToolBar(bar)
+        # Its context menu could hide the toolbar for good.
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+
+        menu = QMenu(self)
+        self._locked_note = menu.addAction(self._text("menu.locked"))
+        self._locked_note.setEnabled(False)
+        self.open_action = menu.addAction(icon("folder"), self._text("menu.open"), self._open)
+        self.save_as_action = menu.addAction(
+            icon("save"), self._text("menu.save_as"), self._save_as
+        )
+        menu.addSeparator()
+        menu.addAction(icon("settings"), self._text("menu.advanced"), self._edit_advanced)
+        self.calibration_menu = QMenu(self)
+
+        def add_menu(shape: str, text: str, menu: QMenu) -> QToolButton:
+            button = QToolButton()
+            button.setIcon(icon(shape))
+            button.setText(text)
+            button.setToolTip(text)
+            button.setAccessibleName(text)
+            button.setMenu(menu)
+            button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            bar.addWidget(button)
+            return button
+
+        button = add_menu("menu", self._text("menu.main"), menu)
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        self.source_action = bar.addAction(
+            icon("camera"), self._text("menu.camera"), self._choose_source
+        )
+        self.heads_action = bar.addAction(icon("head"), self._text("menu.heads"), self._edit_heads)
+        self._calibrate_button = add_menu(
+            "calibrate", self._text("menu.calibration"), self.calibration_menu
+        )
+        space = QWidget()
+        space.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        bar.addWidget(space)
+        self.arrange_action = bar.addAction(icon("arrange"), self._text("menu.arrange"))
+        self.arrange_action.setCheckable(True)
+        self.arrange_action.setToolTip(self._text("main.hint_arrange"))
+        self.arrange_action.toggled.connect(self._operation.set_arranging)
+        bar.addWidget(self._operation.detection_status)
 
     @property
     def config(self) -> Config:
@@ -140,6 +194,10 @@ class MainWindow(QMainWindow):
         for view in views:
             view.show_frame(None if self._reader is None else self._reader.latest)
             view.show_message(self._camera_message())
+        usable = any(not self.engine.status(head.name).problem for head in self.config.heads)
+        self.guide.show_progress(self._reader is not None, bool(self.config.heads), usable)
+        if self.guide.isVisible():
+            self.video.show_message("")  # The guide says what is missing.
 
     def _camera_message(self) -> str:
         address = self._source.shown_address
@@ -160,7 +218,12 @@ class MainWindow(QMainWindow):
         self._locked_note.setVisible(locked)
         self.open_action.setEnabled(not locked)
         self.heads_action.setEnabled(not locked)
-        self.calibration_menu.setEnabled(not locked and bool(self.config.heads))
+        can_calibrate = not locked and bool(self.config.heads)
+        self.calibration_menu.setEnabled(can_calibrate)
+        self._calibrate_button.setEnabled(can_calibrate)
+        note = self._text("menu.locked")
+        self.heads_action.setToolTip(note if locked else self._text("menu.heads"))
+        self._calibrate_button.setToolTip(note if locked else self._text("menu.calibration"))
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Release all moving heads first; `refresh` closes the window when that is done."""
@@ -285,6 +348,17 @@ class MainWindow(QMainWindow):
         window.open()
         self.refresh()
         return window
+
+    def _calibrate_next(self) -> None:
+        """Calibrate the first moving head that needs it."""
+        for head in self.config.heads:
+            if self.engine.status(head.name).problem:
+                self.calibrate(head.name)
+                return
+
+    def _move_card(self, name: str, place: tuple[float, float]) -> None:
+        [head] = [head for head in self.config.heads if head.name == name]
+        self._change_head(replace(head, card=place))
 
     def _show_wash_settings(self, name: str) -> None:
         """Does not block the main window, so that the operation can go on."""

@@ -50,3 +50,9 @@ def test_calibration_is_stored_in_the_configuration() -> None:
         heads=(MovingHead("A", points=points, area=((0.1, 0.2), (0.3, 0.4), (0.5, 0.1))),)
     )
     assert from_data(Config, to_data(config)) == config
+
+
+def test_place_of_the_card_is_stored_and_optional() -> None:
+    config = Config(heads=(MovingHead("A", card=(0.25, -0.1)), MovingHead("B")))
+    assert from_data(Config, to_data(config)) == config
+    assert from_data(Config, {"heads": [{"name": "A"}]}).heads[0].card is None

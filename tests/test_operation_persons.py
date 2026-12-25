@@ -12,6 +12,7 @@ from PySide6.QtTest import QTest
 
 from halo.core.interfaces import Detection
 from halo.core.settings import Acceleration, AdvancedSettings, SourceKind, VideoSource
+from halo.ui.theme import HEAD_COLOURS, LIGHT_OFF
 
 LEFT = Detection(0.2, 0.1, 0.4, 0.9, 0.9)
 RIGHT = Detection(0.6, 0.1, 0.8, 0.9, 0.8)
@@ -75,9 +76,28 @@ def test_click_on_a_person_follows_them(make: Make, video: VideoSource) -> None:
     status = operator.window.engine.status("A")
     [followed] = [p for p in operator.window.video.persons if p.id == status.person]
     assert followed.box == RIGHT
-    assert operator.window.video.followed == {followed.id}
+    assert operator.window.video.followed == {followed.id: HEAD_COLOURS[0]}
+    assert operator.card("A").state_label.text() == "Follows a person"
     operator.click(0.3, 0.3)  # the other person
     operator.wait_for(lambda: operator.last_pan("A") == pytest.approx(30, abs=1))
+
+
+def test_person_is_followed_in_the_dark_until_they_are_lost(make: Make, video: VideoSource) -> None:
+    operator = make(A)
+    detector = FakePersonDetector([RIGHT])
+    operator.detector = detector
+    play(operator, video)
+    operator.wait_for(lambda: len(operator.window.video.persons) == 1)
+    follow(operator, "A", RIGHT)
+    operator.card("A").light_button.click()
+    operator.wait_for(lambda: operator.last_dimmer("A") == 0)
+    assert operator.card("A").state_label.text() == "Follows in the dark"
+    assert list(operator.window.video.followed.values()) == [LIGHT_OFF]
+    operator.detector = FakePersonDetector([])
+    advanced = replace(operator.window.config.advanced, resolution=320, loss_time=0.2)
+    operator.window.change_config(replace(operator.window.config, advanced=advanced))
+    operator.wait_for(lambda: operator.card("A").state_label.text() == "Person lost")
+    assert not operator.card("A").light_button.isEnabled()
 
 
 def test_click_beside_the_persons_is_ignored(make: Make, video: VideoSource) -> None:

@@ -25,6 +25,13 @@ class HeadStatus:
     """Whether the lighting software controls the moving head. Neither engaged nor released: it is
     fading out before the release."""
     active: bool
+    """Whether the wash has a target, also while its light is switched off."""
+    moving: bool
+    """Whether it is on the way to a new target."""
+    light: bool
+    """Whether the operator wants light at the target."""
+    lost: bool
+    """The last target was a person who disappeared or left the allowed area."""
     position: tuple[float, float] | None
     """The current target in the picture."""
     person: int | None
@@ -40,11 +47,14 @@ class _Head:
         self.person: int | None = None
         self.motion: MotionFilter | None = None
         """The motion of the person."""
+        self.lost = False
+        self.head = head
         self.configure(head)
 
     def configure(self, head: MovingHead) -> None:
+        if head.settings != self.head.settings:
+            self.control.settings = head.settings
         self.head = head
-        self.control.settings = head.settings
         self.problem = ""
         self.interpolator: Interpolator | None = None
         try:
@@ -52,10 +62,15 @@ class _Head:
         except CalibrationError as error:
             self.problem = error.key
 
-    def switch_off(self) -> None:
+    def lose_person(self) -> None:
         self.person = None
         self.motion = None
+        self.lost = True
         self.control.switch_off()
+
+    def disengage(self) -> None:
+        self.lost = False
+        self.control.disengage()
 
     def aim_at(self, x: float, y: float) -> Aim | None:
         """Pan, tilt and zoom for this position, or `None` when it is not allowed."""
@@ -105,6 +120,9 @@ class Engine:
                 engaged=control.is_engaged,
                 released=control.is_released,
                 active=active,
+                moving=control.is_moving,
+                light=control.is_light_on,
+                lost=entry.lost,
                 position=entry.position if active else None,
                 person=entry.person if active else None,
                 problem=entry.problem,
@@ -131,12 +149,12 @@ class Engine:
 
     def disengage(self, name: str) -> None:
         with self._lock:
-            self._heads[name].control.disengage()
+            self._heads[name].disengage()
 
     def disengage_all(self) -> None:
         with self._lock:
             for entry in self._heads.values():
-                entry.control.disengage()
+                entry.disengage()
 
     def go_to(self, name: str, x: float, y: float) -> bool:
         """Light this position in the picture. `False` when it is not allowed."""
@@ -151,6 +169,7 @@ class Engine:
             if person is None:
                 return False
             if entry.control.is_active and entry.person == person_id:
+                entry.control.set_light(True)
                 return True
             return self._start(entry, person.x, person.y, person_id)
 
@@ -171,15 +190,17 @@ class Engine:
         entry.position = (x, y)
         entry.person = person
         entry.motion = None
+        entry.lost = False
         if person is not None:
             entry.motion = MotionFilter(self._advanced.smoothing)
             entry.motion.see(x, y, self._seen_at)
         entry.control.go_to(aim)
         return True
 
-    def switch_off(self, name: str) -> None:
+    def set_light(self, name: str, on: bool) -> None:
+        """Switch only the light. The wash goes on following its target in the dark."""
         with self._lock:
-            self._heads[name].switch_off()
+            self._heads[name].control.set_light(on)
 
     def update(self, now: float) -> None:
         """Send the values of all moving heads for this moment."""
@@ -195,7 +216,7 @@ class Engine:
         aim = entry.aim_at(*position)
         is_lost = now - entry.motion.last_seen > self._advanced.loss_time
         if is_lost or aim is None:  # The person is gone or has left the allowed area.
-            entry.switch_off()
+            entry.lose_person()
         else:
             entry.position = position
             entry.control.track(aim)

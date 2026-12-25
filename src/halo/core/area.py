@@ -19,16 +19,37 @@ def contains(area: Area, x: float, y: float) -> bool:
     return inside
 
 
-def add_corner(area: Area, x: float, y: float) -> Area:
-    """Insert the corner into the closest edge, so that it bends towards the new corner."""
-    if len(area) < MIN_CORNERS:
-        return (*area, (x, y))
-    distances = [
-        _distance_to_edge((x, y), start, end)
-        for start, end in zip(area, (*area[1:], area[0]), strict=True)
-    ]
-    index = distances.index(min(distances)) + 1
-    return (*area[:index], (x, y), *area[index:])
+def closest_edge(area: Area, x: float, y: float) -> tuple[int, float]:
+    """The index of the corner where the closest edge starts, and the distance to that edge. Works
+    in any unit, such as pixels."""
+    distances = [_distance_to_edge((x, y), start, end) for start, end in _edges(area)]
+    distance = min(distances)
+    return distances.index(distance), distance
+
+
+def crosses_itself(area: Area) -> bool:
+    edges = _edges(area)
+    return any(
+        _cross(*edges[i], *edges[j])
+        for i in range(len(edges))
+        for j in range(i + 2, len(edges))
+        if (i, j) != (0, len(edges) - 1)  # These two are neighbours as well.
+    )
+
+
+def _edges(area: Area) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    return list(zip(area, (*area[1:], *area[:1]), strict=True))
+
+
+def _cross(
+    a: tuple[float, float], b: tuple[float, float], c: tuple[float, float], d: tuple[float, float]
+) -> bool:
+    """Whether the lines a-b and c-d have a point in common that is not an end of one."""
+
+    def side(p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]) -> float:
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    return side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0
 
 
 def _distance_to_edge(

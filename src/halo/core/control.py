@@ -18,7 +18,7 @@ class _Phase(Enum):
     WAITING = auto()
     """Dark at the new position until the wash has arrived."""
     LIT = auto()
-    """Fading in or at full brightness."""
+    """At the target: fading in or at full brightness, or dark while the light is switched off."""
     FADING_OUT = auto()
 
 
@@ -39,6 +39,7 @@ class HeadControl:
         self._output = output
         self._engaged = False
         self._used = False
+        self._light = True
         self._phase = _Phase.IDLE
         self._then = _Then.IDLE
         self._aim: Aim = (0.0, 0.0, 0.0)
@@ -59,6 +60,16 @@ class HeadControl:
         return self._phase is not _Phase.IDLE
 
     @property
+    def is_moving(self) -> bool:
+        """Whether the wash is on the way to a new target."""
+        return self.is_active and self._phase is not _Phase.LIT
+
+    @property
+    def is_light_on(self) -> bool:
+        """Whether the operator wants light at the target. It is still dark on the way."""
+        return self._light
+
+    @property
     def is_released(self) -> bool:
         """Whether the lighting software controls the moving head."""
         return not self._engaged and not self._used
@@ -74,11 +85,12 @@ class HeadControl:
             self._fade_out(_Then.RELEASE)
 
     def go_to(self, aim: Aim) -> None:
-        """Move to a new target, dark or with the light on, depending on the settings."""
+        """Light a new target. Move there dark or with the light on, depending on the settings."""
         if not self._engaged:
             return
         self._used = True
-        if self._phase is _Phase.LIT and self.settings.move_lit:
+        was_light_on, self._light = self._light, True
+        if self._phase is _Phase.LIT and self.settings.move_lit and was_light_on:
             self._aim = aim
         elif self._phase in (_Phase.LIT, _Phase.FADING_OUT):
             self._next_aim = aim
@@ -94,7 +106,13 @@ class HeadControl:
         elif self.is_active:
             self._aim = aim
 
+    def set_light(self, on: bool) -> None:
+        """Switch only the light. The wash keeps its target and goes on following it."""
+        if self.is_active:
+            self._light = on
+
     def switch_off(self) -> None:
+        """Fade out and end the target."""
         if self._engaged and self.is_active:
             self._fade_out(_Then.IDLE)
 
@@ -112,8 +130,13 @@ class HeadControl:
                 if now - self._waiting_since >= self.settings.wait_time - TOLERANCE:
                     self._phase = _Phase.LIT
             case _Phase.LIT:
-                step = self._fade_step(self.settings.fade_in, elapsed)
-                self._level = min(self._level + step, self.settings.max_brightness)
+                if self._light:
+                    step = self._fade_step(self.settings.fade_in, elapsed)
+                    self._level = min(self._level + step, self.settings.max_brightness)
+                else:
+                    self._level -= self._fade_step(self.settings.fade_out, elapsed)
+                    if self._level <= TOLERANCE:
+                        self._level = 0.0
                 self._send()
             case _Phase.FADING_OUT:
                 self._level -= self._fade_step(self.settings.fade_out, elapsed)

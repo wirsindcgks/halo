@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from halo.core.settings import Acceleration, AdvancedSettings, ModelSize
 from halo.ui.i18n import Translator
+from halo.ui.icons import icon
 from halo.ui.widgets import ok_cancel, slider_box
 
 RESOLUTIONS = (320, 480, 640, 800, 960, 1280)
@@ -46,7 +47,7 @@ class AdvancedDialog(QDialog):
         note = QLabel(self._text("advanced.note"))
         note.setWordWrap(True)
         self._form.addRow(note)
-        self.reset_button = QPushButton(self._text("advanced.reset"))
+        self.reset_button = QPushButton(icon("reset"), self._text("advanced.reset"))
         self.reset_button.setAutoDefault(False)
         self.reset_button.clicked.connect(lambda: self._show(AdvancedSettings()))
         self._form.addRow(self.reset_button)

@@ -5,6 +5,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from halo.core.area import Area
 from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.interfaces import Frame, LightValues
 from halo.ui.calibration_window import CalibrationWindow
@@ -142,27 +143,100 @@ def test_values_stay_within_the_range_of_the_device(qapp: QApplication) -> None:
     assert (setup.window.pan.value(), setup.window.zoom.value()) == (30, 12)
 
 
-def test_area_is_drawn_and_edited(setup: Setup) -> None:
-    setup.window.edit_area.click()
-    corners = ((0.1, 0.1), (0.9, 0.1), (0.9, 0.9), (0.1, 0.9))
+L_SHAPE = ((0.1, 0.1), (0.9, 0.1), (0.9, 0.4), (0.4, 0.4), (0.4, 0.9), (0.1, 0.9))
+
+
+def draw(setup: Setup, corners: Area) -> None:
     for corner in corners:
         setup.click(*corner)
+
+
+def close_to(area: Area) -> object:
+    return pytest.approx(np.array(area), abs=0.01)
+
+
+def test_any_shape_is_drawn_corner_by_corner(setup: Setup) -> None:
+    setup.window.edit_area.click()
+    draw(setup, L_SHAPE)
+    assert setup.changes == []  # The area is only valid when it is closed.
+    setup.click(*L_SHAPE[0])
+    assert setup.changes[-1].area == close_to(L_SHAPE)
     assert setup.changes[-1].points == (POINT,)
-    assert setup.changes[-1].area == pytest.approx(np.array(corners), abs=0.01)
-    setup.click(0.9, 0.9)
-    setup.window.delete_button.click()
-    assert setup.changes[-1].area == pytest.approx(np.delete(corners, 2, axis=0), abs=0.01)
-    QTest.mousePress(setup.view, Qt.MouseButton.LeftButton, pos=setup.at(0.1, 0.1))
-    QTest.mouseMove(setup.view, setup.at(0.3, 0.2))
-    QTest.mouseRelease(setup.view, Qt.MouseButton.LeftButton, pos=setup.at(0.3, 0.2))
-    assert setup.changes[-1].area[0] == pytest.approx((0.3, 0.2), abs=0.01)
+    assert setup.window.warning.text() == ""
+
+
+def test_area_is_edited(setup: Setup) -> None:
+    setup.window.edit_area.click()
+    draw(setup, (*L_SHAPE, L_SHAPE[0]))
+    QTest.mousePress(setup.view, Qt.MouseButton.LeftButton, pos=setup.at(0.9, 0.1))
+    QTest.mouseMove(setup.view, setup.at(0.8, 0.2))
+    QTest.mouseRelease(setup.view, Qt.MouseButton.LeftButton, pos=setup.at(0.8, 0.2))
+    assert setup.changes[-1].area[1] == pytest.approx((0.8, 0.2), abs=0.01)
+    setup.click(0.1, 0.5)  # on the last edge
+    assert setup.changes[-1].area[-1] == pytest.approx((0.1, 0.5), abs=0.01)
+    assert len(setup.changes[-1].area) == 7
+    setup.window.delete_corner_button.click()
+    assert len(setup.changes[-1].area) == 6
+    number = len(setup.changes)
+    setup.click(0.7, 0.8)  # far away from every edge
+    assert len(setup.changes) == number
     setup.window.edit_points.click()
     setup.click(0.25, 0.5)
     assert setup.window.pan.value() == 10
 
 
-def test_unfinished_area_shows_what_is_missing(setup: Setup) -> None:
+def test_old_area_stays_valid_until_the_new_one_is_closed(qapp: QApplication) -> None:
+    setup = Setup(MovingHead("A", points=(POINT,), area=L_SHAPE))
     setup.window.edit_area.click()
-    assert setup.window.warning.text() == ""
-    setup.click(0.1, 0.1)
-    assert "3" in setup.window.warning.text()
+    setup.window.redraw_button.click()
+    draw(setup, L_SHAPE[:4])
+    setup.window.redraw_button.click()  # Cancel
+    assert setup.changes == []
+    setup.window.redraw_button.click()
+    draw(setup, L_SHAPE[:4])
+    setup.window.close()
+    assert setup.changes == []
+
+
+def test_escape_cancels_the_drawing_before_it_closes_the_window(qapp: QApplication) -> None:
+    setup = Setup(MovingHead("A", area=L_SHAPE))
+    setup.window.activateWindow()
+    assert QTest.qWaitForWindowActive(setup.window)
+    setup.window.edit_area.click()
+    setup.window.redraw_button.click()
+    draw(setup, L_SHAPE[:2])
+    QTest.keyClick(setup.window, Qt.Key.Key_Escape)
+    assert setup.window.isVisible()
+    QTest.keyClick(setup.window, Qt.Key.Key_Escape)
+    assert not setup.window.isVisible()
+
+
+def test_area_without_enough_corners_is_removed(qapp: QApplication) -> None:
+    setup = Setup(MovingHead("A", area=L_SHAPE[:3]))
+    setup.window.edit_area.click()
+    setup.click(*L_SHAPE[1])
+    setup.window.delete_corner_button.click()
+    assert setup.changes[-1].area == ()
+
+
+def test_warns_when_edges_of_the_area_cross(setup: Setup) -> None:
+    setup.window.edit_area.click()
+    crossed = (L_SHAPE[0], (0.9, 0.9), L_SHAPE[1], L_SHAPE[5])
+    draw(setup, (*crossed, crossed[0]))
+    assert "cross" in setup.window.warning.text()
+
+
+def test_only_the_selected_point_shows_its_values(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shown: list[str] = []
+
+    def note(painter: object, at: object, gap: float, text: str) -> None:
+        shown.append(text)
+
+    monkeypatch.setattr(setup.view, "paint_label", note)
+    setup.click(0.75, 0.25)
+    setup.click(0.25, 0.5)
+    shown.clear()
+    setup.view.grab()
+    assert shown == ["P 10.0°  T 20.0°  Z 30.0°"]

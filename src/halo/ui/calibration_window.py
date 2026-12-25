@@ -3,32 +3,35 @@
 from dataclasses import replace
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QCheckBox,
+    QButtonGroup,
     QDialog,
     QDoubleSpinBox,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QRadioButton,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from halo.core.area import MIN_CORNERS, Area, add_corner
+from halo.core.area import MIN_CORNERS, Area, closest_edge, crosses_itself
 from halo.core.calibration import CalibrationError, Interpolator
 from halo.core.devices import CalibrationPoint, MovingHead, Range
 from halo.core.interfaces import LightOutput, LightValues
-from halo.ui.handle_view import HandleView
+from halo.ui.handle_view import GRAB_DISTANCE, HandleView
 from halo.ui.i18n import Translator
+from halo.ui.icons import icon
+from halo.ui.theme import ACCENT, DARK_TEXT, GOOD, LIGHT_ON, MUTED, WARNING
 from halo.ui.widgets import slider_box
 
 REPEAT_MS = 100
 """The values are repeated, because a single message can get lost."""
 STEP = 1.0
 FINE_STEP = 0.1
+BUTTON_HEIGHT = 44
 
 
 class CalibrationWindow(QDialog):
@@ -48,57 +51,90 @@ class CalibrationWindow(QDialog):
         self._head = head
         self._output = output
         self._selected: int | None = None
+        self._draft: Area | None = None
+        """The corners of an area being drawn. The old one stays valid until it is closed."""
         self.setWindowTitle(self._text("calibration.title", name=head.name))
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint)
         self.resize(1200, 720)
 
         self.view = HandleView()
         self.view.clicked.connect(self._add)
-        self.view.pressed.connect(self._select)
+        self.view.pressed.connect(self._press)
         self.view.moved.connect(self._move)
 
-        self.edit_points = QRadioButton(self._text("calibration.edit_points"))
-        self.edit_area = QRadioButton(self._text("calibration.edit_area"))
+        self.edit_points = self._button("position", "calibration.points")
+        self.edit_area = self._button("area", "calibration.area")
+        tabs = QHBoxLayout()
+        group = QButtonGroup(self)
+        for button in (self.edit_points, self.edit_area):
+            button.setCheckable(True)
+            group.addButton(button)
+            tabs.addWidget(button)
         self.edit_points.setChecked(True)
         self.edit_area.toggled.connect(self._change_mode)
 
-        self.drive = QCheckBox(self._text("calibration.drive"))
+        self.drive = self._button("light_off", "calibration.drive")
+        self.drive.setCheckable(True)
+        self.drive.setStyleSheet(
+            f"QPushButton:checked {{ background: {LIGHT_ON}; border-color: {LIGHT_ON};"
+            f" color: {DARK_TEXT}; }}"
+        )
         self.drive.toggled.connect(self._switch)
+        self._title = QLabel()
+        self._title.setStyleSheet("font-weight: bold")
         values = QGridLayout()
         self.pan = self._value_row(values, 0, "pan", head.pan_range, 0.0)
         self.tilt = self._value_row(values, 1, "tilt", head.tilt_range, 0.0)
         self.zoom = self._value_row(values, 2, "zoom", head.zoom_range, sum(head.zoom_range) / 2)
-        self.take_button = QPushButton(self._text("calibration.take"))
+        self.take_button = self._button("check", "calibration.take")
         self.take_button.clicked.connect(self._take_over)
-        self.delete_button = QPushButton(self._text("calibration.delete"))
-        self.delete_button.clicked.connect(self._delete)
+        self.delete_button = self._button("delete", "calibration.delete")
+        self.delete_button.clicked.connect(self._delete_point)
+        points_page, points = self._page()
+        points.addWidget(self.drive)
+        points.addWidget(self._title)
+        points.addLayout(values)
+        points.addWidget(self.take_button)
+        points.addWidget(self.delete_button)
+        for key in ("tip_points", "tip_aim", "keys"):
+            points.addWidget(self._tip(self._text(f"calibration.{key}")))
+        points.addStretch()
+
+        self.delete_corner_button = self._button("delete", "calibration.delete_corner")
+        self.delete_corner_button.clicked.connect(self._delete_corner)
+        self.redraw_button = self._button("area", "calibration.redraw")
+        self.redraw_button.clicked.connect(self._redraw)
+        self._area_tip = self._tip("")
+        area_page, area = self._page()
+        area.addWidget(self.delete_corner_button)
+        area.addWidget(self.redraw_button)
+        area.addWidget(self._area_tip)
+        area.addStretch()
+
+        self._pages = QStackedWidget()
+        self._pages.addWidget(points_page)
+        self._pages.addWidget(area_page)
         self.warning = QLabel()
-        self.warning.setStyleSheet("color: #e08000; font-weight: bold")
-        close = QPushButton(self._text("dialog.close"))
+        self.warning.setStyleSheet(f"color: {WARNING}; font-weight: bold")
+        self.warning.setWordWrap(True)
+        self._good = QLabel()
+        self._good.setStyleSheet(f"color: {GOOD}")
+        close = self._button("check", "calibration.done")
         close.clicked.connect(self.close)
-        for button in (self.take_button, self.delete_button, close):
-            button.setAutoDefault(False)
 
         side = QVBoxLayout()
-        side.addWidget(self.edit_points)
-        side.addWidget(self.edit_area)
-        side.addWidget(self.drive)
-        side.addLayout(values)
-        side.addWidget(QLabel(self._text("calibration.keys")))
-        side.addWidget(self.take_button)
-        side.addWidget(self.delete_button)
+        side.setSpacing(10)
+        side.addLayout(tabs)
         side.addWidget(self.warning)
-        side.addStretch()
-        side.addWidget(QLabel(self._text("calibration.tip_points")))
-        side.addWidget(QLabel(self._text("calibration.tip_aim")))
-        side.addWidget(QLabel(self._text("calibration.tip_area")))
+        side.addWidget(self._good)
+        side.addWidget(self._pages, 1)
         side.addWidget(close)
         panel = QWidget()
-        panel.setFixedWidth(360)
+        panel.setFixedWidth(340)
         panel.setLayout(side)
-        for label in panel.findChildren(QLabel):
-            label.setWordWrap(True)
         layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
         layout.addWidget(self.view, 1)
         layout.addWidget(panel)
 
@@ -111,6 +147,7 @@ class CalibrationWindow(QDialog):
             self._shortcut(QKeySequence(key), box, direction * STEP)
             fine = QKeySequence(Qt.KeyboardModifier.ShiftModifier | key)
             self._shortcut(fine, box, direction * FINE_STEP)
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), self).activated.connect(self._escape)
         self._repeat = QTimer(self)
         self._repeat.setInterval(REPEAT_MS)
         self._repeat.timeout.connect(self._send)
@@ -119,6 +156,25 @@ class CalibrationWindow(QDialog):
     def done(self, result: int) -> None:
         self.drive.setChecked(False)
         super().done(result)
+
+    def _button(self, shape: str, key: str) -> QPushButton:
+        button = QPushButton(icon(shape), self._text(key))
+        button.setMinimumHeight(BUTTON_HEIGHT)
+        button.setAutoDefault(False)
+        return button
+
+    def _tip(self, text: str) -> QLabel:
+        label = QLabel(text)
+        label.setWordWrap(True)
+        label.setStyleSheet(f"color: {MUTED}")
+        return label
+
+    def _page(self) -> tuple[QWidget, QVBoxLayout]:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        return page, layout
 
     def _value_row(
         self, grid: QGridLayout, row: int, key: str, limits: Range, start: float
@@ -135,6 +191,8 @@ class CalibrationWindow(QDialog):
         shortcut.activated.connect(lambda: box.setValue(box.value() + step))
 
     def _switch(self, on: bool) -> None:
+        self.drive.setText(self._text("calibration.driving" if on else "calibration.drive"))
+        self.drive.setIcon(icon("light_on" if on else "light_off"))
         if on:
             self._send()
             self._repeat.start()
@@ -153,47 +211,95 @@ class CalibrationWindow(QDialog):
 
     def _change_mode(self) -> None:
         self._selected = None
+        self._pages.setCurrentIndex(int(self.edit_area.isChecked()))
         self._show()
 
+    @property
+    def _corners(self) -> Area:
+        return self._head.area if self._draft is None else self._draft
+
     def _add(self, x: float, y: float) -> None:
-        if self.edit_area.isChecked():
-            area = add_corner(self._head.area, x, y)
-            self._selected = area.index((x, y))
-            self._change(area=area)
-        else:
+        if not self.edit_area.isChecked():
             self._selected = len(self._head.points)
             self._change(points=(*self._head.points, self._point(x, y)))
+        elif self._draft is not None:
+            self._selected = len(self._draft)
+            self._draft = (*self._draft, (x, y))
+            self._show()
+        else:
+            self._add_to_edge(x, y)
 
-    def _select(self, index: int) -> None:
+    def _add_to_edge(self, x: float, y: float) -> None:
+        """Insert a corner into the edge that was clicked. Clicks elsewhere do nothing."""
+        area = self._head.area
+        places = [self.view.to_widget(*corner) for corner in area]
+        at = self.view.to_widget(x, y)
+        index, distance = closest_edge(tuple((p.x(), p.y()) for p in places), at.x(), at.y())
+        if distance <= GRAB_DISTANCE:
+            self._selected = index + 1
+            self._change(area=(*area[: index + 1], (x, y), *area[index + 1 :]))
+
+    def _press(self, index: int) -> None:
         self._selected = index
         if not self.edit_area.isChecked():
             point = self._head.points[index]
             self.pan.setValue(point.pan)
             self.tilt.setValue(point.tilt)
             self.zoom.setValue(point.zoom)
+        elif self._draft is not None and index == 0 and len(self._draft) >= MIN_CORNERS:
+            area, self._draft = self._draft, None
+            self._change(area=area)
+            return
         self._show()
 
     def _move(self, index: int, x: float, y: float) -> None:
-        if self.edit_area.isChecked():
-            area = self._head.area
-            self._change(area=(*area[:index], (x, y), *area[index + 1 :]))
-        else:
+        if not self.edit_area.isChecked():
             self._replace_point(index, replace(self._head.points[index], x=x, y=y))
+            return
+        corners = self._corners
+        corners = (*corners[:index], (x, y), *corners[index + 1 :])
+        if self._draft is None:
+            self._change(area=corners)
+        else:
+            self._draft = corners
+            self._show()
+
+    def _redraw(self) -> None:
+        """Draw a new area, or go back to the old one."""
+        self._selected = None
+        self._draft = () if self._draft is None else None
+        self._show()
+
+    def _escape(self) -> None:
+        if self.edit_area.isChecked() and self._draft:
+            self._draft = None
+            self._selected = None
+            self._show()
+        else:
+            self.close()
 
     def _take_over(self) -> None:
         if self._selected is not None:
             old = self._head.points[self._selected]
             self._replace_point(self._selected, self._point(old.x, old.y))
 
-    def _delete(self) -> None:
+    def _delete_point(self) -> None:
+        index, self._selected = self._selected, None
+        if index is not None:
+            points = self._head.points
+            self._change(points=(*points[:index], *points[index + 1 :]))
+
+    def _delete_corner(self) -> None:
         index, self._selected = self._selected, None
         if index is None:
             return
-        points, area = self._head.points, self._head.area
-        if self.edit_area.isChecked():
-            self._change(area=(*area[:index], *area[index + 1 :]))
+        corners = (*self._corners[:index], *self._corners[index + 1 :])
+        if self._draft is not None:
+            self._draft = corners
+            self._show()
         else:
-            self._change(points=(*points[:index], *points[index + 1 :]))
+            # Two corners are no area any more.
+            self._change(area=corners if len(corners) >= MIN_CORNERS else ())
 
     def _point(self, x: float, y: float) -> CalibrationPoint:
         return CalibrationPoint(x, y, self.pan.value(), self.tilt.value(), self.zoom.value())
@@ -215,21 +321,54 @@ class CalibrationWindow(QDialog):
 
     def _show(self) -> None:
         points = self._head.points
-        in_area_mode = self.edit_area.isChecked()
-        if in_area_mode:
-            self.view.show_handles(self._head.area, (), self._selected)
+        selected = self._selected
+        has_area = len(self._head.area) >= MIN_CORNERS
+        if self.edit_area.isChecked():
+            if not has_area and self._draft is None:
+                self._draft = ()
+            is_open = self._draft is not None
+            self.view.area_edge = QColor(ACCENT)
+            self.view.show_area(() if is_open else self._head.area)
+            self.view.show_corners(self._corners, selected, is_open)
+            self._area_tip.setText(self._area_help(is_open, has_area))
+            self.redraw_button.setText(
+                self._text("dialog.cancel" if is_open else "calibration.redraw")
+            )
+            self.redraw_button.setVisible(has_area)
+            count = "" if is_open else self._text("calibration.corners", count=len(self._corners))
         else:
-            labels = [f"P {p.pan:.1f}°  T {p.tilt:.1f}°  Z {p.zoom:.1f}°" for p in points]
-            self.view.show_handles([(p.x, p.y) for p in points], labels, self._selected)
-        self.view.show_area(self._head.area)
-        self.take_button.setEnabled(self._selected is not None and not in_area_mode)
-        self.delete_button.setEnabled(self._selected is not None)
-        self.warning.setText(self._problem())
+            label = ""
+            if selected is not None:
+                p = points[selected]
+                label = f"P {p.pan:.1f}°  T {p.tilt:.1f}°  Z {p.zoom:.1f}°"
+            self.view.area_edge = None
+            self.view.show_area(self._head.area)
+            self.view.show_points([(p.x, p.y) for p in points], selected, label)
+            self._title.setText(
+                self._text("calibration.no_point")
+                if selected is None
+                else self._text("calibration.point", number=selected + 1)
+            )
+            count = self._text("calibration.enough", count=len(points))
+        self.take_button.setEnabled(selected is not None)
+        self.delete_button.setEnabled(selected is not None)
+        self.delete_corner_button.setEnabled(selected is not None)
+        problem = self._problem()
+        self.warning.setText(problem)
+        self.warning.setVisible(bool(problem))
+        self._good.setText(count)
+        self._good.setVisible(bool(count) and not problem)
+
+    def _area_help(self, is_open: bool, has_area: bool) -> str:
+        if not is_open:
+            return self._text("calibration.tip_area")
+        still = "calibration.tip_old_area" if has_area else "calibration.tip_no_area"
+        return self._text("calibration.tip_draw") + "\n\n" + self._text(still)
 
     def _problem(self) -> str:
         if self.edit_area.isChecked():
-            unfinished = 0 < len(self._head.area) < MIN_CORNERS
-            return self._text("calibration.area_unfinished") if unfinished else ""
+            is_wrong = self._draft is None and crosses_itself(self._head.area)
+            return self._text("calibration.area_crosses") if is_wrong else ""
         points = self._head.points
         pans = [p.pan for p in points]
         if pans and max(pans) - min(pans) > 360:

@@ -1,6 +1,6 @@
 import pytest
 
-from halo.core.area import add_corner, contains
+from halo.core.area import closest_edge, contains, crosses_itself
 
 SQUARE = ((0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.8))
 L_SHAPE = ((0.1, 0.1), (0.9, 0.1), (0.9, 0.4), (0.4, 0.4), (0.4, 0.9), (0.1, 0.9))
@@ -33,14 +33,22 @@ def test_without_a_complete_area_the_whole_picture_is_allowed(
     assert contains(area, 0.99, 0.01)
 
 
-def test_corners_clicked_in_order_give_their_polygon() -> None:
-    area: tuple[tuple[float, float], ...] = ()
-    for corner in SQUARE:
-        area = add_corner(area, *corner)
-    assert {*SQUARE} == {*area}
-    assert contains(area, 0.25, 0.5) and contains(area, 0.5, 0.75)
+def test_closest_edge_is_found_with_its_distance() -> None:
+    assert closest_edge(SQUARE, 0.5, 0.1) == (0, pytest.approx(0.1))
+    assert closest_edge(SQUARE, 0.1, 0.5) == (3, pytest.approx(0.1))
+    assert closest_edge(L_SHAPE, 0.6, 0.41) == (2, pytest.approx(0.01))
 
 
-def test_new_corner_is_inserted_into_the_closest_edge() -> None:
-    assert add_corner(SQUARE, 0.5, 0.1) == (SQUARE[0], (0.5, 0.1), *SQUARE[1:])
-    assert add_corner(SQUARE, 0.1, 0.5) == (*SQUARE, (0.1, 0.5))
+@pytest.mark.parametrize(
+    ("area", "crosses"),
+    [
+        ((), False),
+        (SQUARE[:3], False),
+        (SQUARE, False),
+        (L_SHAPE, False),
+        ((SQUARE[0], SQUARE[2], SQUARE[1], SQUARE[3]), True),
+        ((*L_SHAPE[:3], (0.05, 0.5), *L_SHAPE[4:]), True),
+    ],
+)
+def test_crossing_edges_are_found(area: tuple[tuple[float, float], ...], crosses: bool) -> None:
+    assert crosses_itself(area) is crosses

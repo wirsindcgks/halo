@@ -1,0 +1,74 @@
+"""The icons: simple line drawings in a field of 24 x 24."""
+
+from functools import cache
+
+from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+
+from halo.ui.theme import DARK_TEXT, DISABLED, TEXT
+
+SIZES = (20, 30, 40, 60)
+"""In pixels, for screens with different scaling."""
+
+_BULB = '<path d="M9 18h6M10 21h4M8.5 15a6.5 6.5 0 1 1 7 0c-.7.5-1 1.2-1 2h-5c0-.8-.3-1.5-1-2z"/>'
+_SHAPES = {
+    "add": '<path d="M12 5v14M5 12h14"/>',
+    "area": '<path d="M4 6l15-2 2 14-16 2z"/>',
+    "arrange": '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
+    "back": '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    "calibrate": '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/>'
+    '<circle cx="12" cy="12" r="2"/>',
+    "camera": '<rect x="2.5" y="6" width="13" height="12" rx="2"/>'
+    '<path d="m15.5 11 6-3.5v9l-6-3.5"/>',
+    "cancel": '<path d="M6 6l12 12M18 6 6 18"/>',
+    "check": '<path d="m5 12 5 5 9-10"/>',
+    "delete": '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',
+    "edit": '<path d="M4 20l1-5L16 4l4 4L9 19z"/>',
+    "engage": '<path d="M5 12h13M12 5l7 7-7 7"/>',
+    "folder": '<path d="M3 6h6l2 3h10v10H3z"/>',
+    "head": '<path d="M7 3h10M12 3v3M7 14V9a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v5"/>'
+    '<circle cx="12" cy="15" r="4"/>',
+    "light_on": _BULB,
+    "light_off": '<path d="M9 18h6M10 21h4M8.5 15a6.5 6.5 0 0 1-1.7-8.9'
+    'M10 3.8a6.5 6.5 0 0 1 7.9 8.7M3 3l18 18"/>',
+    "menu": '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    "moving": '<path d="M4 12h12M11 7l5 5-5 5M20 5v14"/>',
+    "person": '<circle cx="12" cy="6" r="3.2"/><path d="M5.5 21v-4a6.5 6.5 0 0 1 13 0v4"/>',
+    "position": '<circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>',
+    "released": '<path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"/>',
+    "reset": '<path d="M4 5v5h5M4.500 10a8 8 0 1 1-.5 4"/>',
+    "save": '<path d="M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6"/>',
+    "settings": '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/>'
+    '<circle cx="9" cy="17" r="2"/>',
+    "warning": '<path d="M12 4 2.500 20h19zM12 10v5M12 17.500v.1"/>',
+}
+
+
+@cache
+def icon(name: str, colour: str = TEXT) -> QIcon:
+    """The icon changes its colour itself on a checked or disabled button."""
+    result = QIcon()
+    for size in SIZES:
+        for shown, mode, state in (
+            (colour, QIcon.Mode.Normal, QIcon.State.Off),
+            (DARK_TEXT, QIcon.Mode.Normal, QIcon.State.On),
+            (DISABLED, QIcon.Mode.Disabled, QIcon.State.Off),
+            (DISABLED, QIcon.Mode.Disabled, QIcon.State.On),
+        ):
+            result.addPixmap(_draw(name, shown, size), mode, state)
+    return result
+
+
+def _draw(name: str, colour: str, size: int) -> QPixmap:
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+        f'stroke="{colour}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+        f"{_SHAPES[name]}</svg>"
+    )
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    QSvgRenderer(QByteArray(svg.encode())).render(painter)
+    painter.end()
+    return pixmap

@@ -2,16 +2,17 @@
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import QPointF, Qt, Signal
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPen
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPen, QPolygonF
 
+from halo.ui.theme import ACCENT, DARK_TEXT, TEXT, WINDOW
 from halo.ui.video_view import VideoView
 
 GRAB_DISTANCE = 18
 """How close a click must be to a point to take it, in pixels. Large enough for a finger."""
-RADIUS = 7
-COLOUR = QColor(80, 200, 255)
-SELECTED = QColor(255, 180, 0)
+RADIUS = 13
+CORNER = 7
+"""Half the width of a corner, which has no number."""
 
 
 class HandleView(VideoView):
@@ -25,29 +26,61 @@ class HandleView(VideoView):
     def __init__(self) -> None:
         super().__init__()
         self._places: list[tuple[float, float]] = []
-        self._labels: Sequence[str] = ()
+        self._label = ""
+        self._numbered = True
+        self._open_line = False
         self._selected: int | None = None
         self._dragged: int | None = None
         self._was_moved = False
 
-    def show_handles(
-        self, places: Sequence[tuple[float, float]], labels: Sequence[str], selected: int | None
+    def show_points(
+        self, places: Sequence[tuple[float, float]], selected: int | None, label: str
     ) -> None:
-        """Show these points. `labels` has one text for each point or is empty."""
+        """Show numbered points. `label` is shown beside the selected one."""
+        self._show(places, selected, label, numbered=True, open_line=False)
+
+    def show_corners(
+        self, places: Sequence[tuple[float, float]], selected: int | None, open_line: bool
+    ) -> None:
+        """Show the corners of an area. `open_line`: it is still being drawn."""
+        self._show(places, selected, "", numbered=False, open_line=open_line)
+
+    def _show(
+        self,
+        places: Sequence[tuple[float, float]],
+        selected: int | None,
+        label: str,
+        *,
+        numbered: bool,
+        open_line: bool,
+    ) -> None:
         self._places = list(places)
-        self._labels = labels
         self._selected = selected
+        self._label = label
+        self._numbered = numbered
+        self._open_line = open_line
         self._dragged = None
         self.update()
 
     def paint_overlay(self, painter: QPainter) -> None:
-        for i, place in enumerate(self._places):
-            at = self.to_widget(*place)
-            painter.setPen(QPen(Qt.GlobalColor.black, 2))
-            painter.setBrush(SELECTED if i == self._selected else COLOUR)
-            painter.drawEllipse(at, RADIUS, RADIUS)
-            if self._labels:
-                self.paint_label(painter, at, RADIUS + 4, self._labels[i])
+        points = [self.to_widget(*place) for place in self._places]
+        if self._open_line:
+            painter.setPen(QPen(QColor(ACCENT), 2))
+            painter.drawPolyline(QPolygonF(points))
+        for i, at in enumerate(points):
+            is_selected = i == self._selected
+            painter.setPen(QPen(QColor(ACCENT), 2))
+            painter.setBrush(QColor(ACCENT if is_selected else WINDOW))
+            if self._numbered:
+                painter.drawEllipse(at, RADIUS, RADIUS)
+                painter.setPen(QColor(DARK_TEXT if is_selected else TEXT))
+                box = QRectF(at.x() - RADIUS, at.y() - RADIUS, 2 * RADIUS, 2 * RADIUS)
+                painter.drawText(box, Qt.AlignmentFlag.AlignCenter, str(i + 1))
+            else:
+                size = CORNER + 3 if self._open_line and i == 0 else CORNER
+                painter.drawRect(QRectF(at.x() - size, at.y() - size, 2 * size, 2 * size))
+        if self._label and self._selected is not None:
+            self.paint_label(painter, points[self._selected], RADIUS + 4, self._label)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:

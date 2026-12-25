@@ -227,3 +227,74 @@ def test_times_of_zero_work() -> None:
 def test_wrong_settings_are_rejected(wrong: dict[str, float]) -> None:
     with pytest.raises(ValueError):
         WashSettings(**wrong)  # type: ignore[arg-type]
+
+
+def test_light_off_fades_out_and_keeps_following() -> None:
+    rig = Rig().lit()
+    rig.head.set_light(False)
+    assert rig.run(0.3) == [(LEFT, 0.4), (LEFT, 0), (LEFT, 0)]
+    assert rig.head.is_active and not rig.head.is_light_on
+    rig.head.track(RIGHT)
+    assert rig.run(0.2) == [(RIGHT, 0)] * 2
+
+
+def test_light_on_fades_in_without_waiting() -> None:
+    rig = Rig().lit()
+    rig.head.set_light(False)
+    rig.run(1)
+    rig.head.set_light(True)
+    assert dimmers(rig.run(0.5)) == pytest.approx([0.2, 0.4, 0.6, 0.8, 0.8])
+
+
+def test_light_off_on_the_way_arrives_dark() -> None:
+    rig = Rig()
+    rig.head.engage()
+    rig.head.go_to(LEFT)
+    rig.run(0.2)
+    assert rig.head.is_moving
+    rig.head.set_light(False)
+    assert set(dimmers(rig.run(2))) == {0}
+    assert rig.head.is_active and not rig.head.is_moving
+
+
+def test_light_off_while_moving_to_the_next_target_arrives_there_dark() -> None:
+    rig = Rig().lit()
+    rig.head.go_to(RIGHT)
+    rig.head.set_light(False)
+    assert rig.run(2)[-1] == (RIGHT, 0)
+    rig.head.set_light(True)
+    assert rig.run(1)[-1] == (RIGHT, 0.8)
+
+
+@pytest.mark.parametrize("move_lit", [True, False])
+def test_new_target_switches_the_light_on_but_moves_dark(move_lit: bool) -> None:
+    rig = Rig(replace(SETTINGS, move_lit=move_lit)).lit()
+    rig.head.set_light(False)
+    rig.run(1)
+    rig.head.go_to(RIGHT)
+    assert rig.head.is_light_on
+    sent = rig.run(2)
+    assert dimmers(sent)[:5] == [0] * 5
+    assert sent[-1] == (RIGHT, 0.8)
+
+
+def test_dark_moving_head_can_be_released() -> None:
+    rig = Rig().lit()
+    rig.head.set_light(False)
+    rig.run(1)
+    rig.head.disengage()
+    assert dimmers(rig.run(1)) == [0]
+    assert rig.output.released == ["A"]
+
+
+def test_light_needs_a_target() -> None:
+    rig = Rig()
+    rig.head.engage()
+    rig.head.set_light(True)
+    assert rig.run(1) == []
+    rig.head.go_to(LEFT)
+    rig.run(2)
+    rig.head.switch_off()
+    rig.run(1)
+    rig.head.set_light(True)
+    assert rig.run(1) == []
