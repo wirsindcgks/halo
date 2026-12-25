@@ -2,6 +2,7 @@ import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import numpy as np
 import pytest
 from fakes import returning
 from PySide6.QtTest import QTest
@@ -10,11 +11,23 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from halo.config.model import Config
 from halo.config.store import ConfigStore
 from halo.core.devices import CalibrationPoint, MovingHead
+from halo.core.interfaces import Frame, VideoInput
 from halo.core.settings import SourceKind, VideoSource, WashSettings
+from halo.ui import main_window
 from halo.ui.i18n import Translator
 from halo.ui.main_window import MainWindow
 
 CAMERA = Config(video=VideoSource(SourceKind.FILE, "missing.avi"))
+
+
+class StillCamera(VideoInput):
+    def read(self) -> Frame | None:
+        time.sleep(0.02)
+        return Frame(np.zeros((4, 6, 3), dtype=np.uint8), time.perf_counter())
+
+    def close(self) -> None:
+        pass
+
 
 MakeWindow = Callable[[], MainWindow]
 
@@ -63,6 +76,23 @@ def test_missing_camera_shows_a_message_with_its_address(make_window: MakeWindow
     window.change_config(Config())
     window.refresh()
     assert window.video.message == "No camera selected"
+
+
+def test_frozen_camera_is_shown_in_both_windows(
+    make_window: MakeWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = make_window()
+    monkeypatch.setattr(main_window, "OpenCvInput", returning(StillCamera()))
+    camera = VideoSource(SourceKind.DEVICE, "7")
+    window.change_config(Config(video=camera, heads=(MovingHead("A"),)))
+    calibration = window.calibrate("A")
+    end = time.perf_counter() + 6
+    while "The picture is frozen" not in window.video.message:
+        assert time.perf_counter() < end
+        QTest.qWait(10)
+        time.sleep(0.005)
+    assert calibration.view.message == window.video.message
+    calibration.close()
 
 
 def test_normal_start_shows_no_notice(make_window: MakeWindow) -> None:

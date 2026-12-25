@@ -81,9 +81,21 @@ class VideoView(QWidget):
             self._paint_area(painter)
             self.paint_overlay(painter)
         if self.message:
-            painter.setPen(Qt.GlobalColor.white)
-            flags = Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap
-            painter.drawText(self.rect(), flags, self.message)
+            self._paint_message(painter)
+
+    def _paint_message(self, painter: QPainter) -> None:
+        painter.setPen(Qt.GlobalColor.white)
+        rect = self.rect()
+        flags = Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap
+        if self._image is not None:
+            # The old picture must not be taken for a live one, but can still be clicked.
+            font = painter.font()
+            font.setPointSizeF(font.pointSizeF() * 1.5)
+            font.setBold(True)
+            painter.setFont(font)
+            rect.setHeight(painter.boundingRect(rect, flags, self.message).height() + 24)
+            painter.fillRect(rect, QColor(176, 32, 32, 230))
+        painter.drawText(rect, flags, self.message)
 
     def _paint_area(self, painter: QPainter) -> None:
         if len(self.area) < MIN_CORNERS:
