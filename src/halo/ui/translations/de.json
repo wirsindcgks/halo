@@ -102,5 +102,19 @@
   "wash.save": "Als Standardwerte speichern",
   "detection.loading": "Die Personenerkennung startet…",
   "detection.failed": "Die Personenerkennung funktioniert nicht. Positionen können weiter verwendet werden. ({problem})",
-  "main.hint_person": "Die Person anklicken, der gefolgt werden soll. Bei einer Verwechslung eine andere Person anklicken."
+  "main.hint_person": "Die Person anklicken, der gefolgt werden soll. Bei einer Verwechslung eine andere Person anklicken.",
+  "detection.rate": "Erkennung: {rate} fps",
+  "detection.slow": "⚠ Erkennung zu langsam: {rate} fps",
+  "menu.advanced": "Erweiterte Einstellungen…",
+  "advanced.title": "Erweiterte Einstellungen",
+  "advanced.smoothing": "Glättung (stark ist ruhig, aber träger)",
+  "advanced.loss_time": "Verlustzeit, bis ein Wash ausblendet",
+  "advanced.min_rate": "Warnung unter Erkennungen pro Sekunde",
+  "advanced.model": "Modell der Erkennung",
+  "advanced.model_nano": "Nano (am schnellsten)",
+  "advanced.model_small": "Klein",
+  "advanced.model_medium": "Mittel (am zuverlässigsten)",
+  "advanced.resolution": "Auflösung der Erkennung",
+  "advanced.note": "Ist die Erkennung zu langsam, ein kleineres Modell oder eine niedrigere Auflösung wählen. Ein neues Modell wird einmalig heruntergeladen. Ein Wechsel von Modell oder Auflösung unterbricht die Erkennung für einige Sekunden.",
+  "advanced.reset": "Startwerte wiederherstellen"
 }

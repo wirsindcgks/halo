@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent
-from PySide6.QtWidgets import QDialog, QFileDialog, QMainWindow, QMessageBox
+from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QMainWindow, QMessageBox
 
 from halo.config.model import Config
 from halo.config.schema import ConfigError
@@ -24,6 +24,7 @@ from halo.inputs.reader import FrameReader, ReaderState
 from halo.outputs.osc import OscOutput
 from halo.outputs.profile import OscProfile, load_profiles
 from halo.tracking.tracker import Tracker
+from halo.ui.advanced_dialog import AdvancedDialog
 from halo.ui.calibration_window import CalibrationWindow
 from halo.ui.heads_dialog import HeadsDialog
 from halo.ui.i18n import Translator
@@ -70,6 +71,8 @@ class MainWindow(QMainWindow):
         self.heads_action = menu.addAction(self._text("menu.heads"), self._edit_heads)
         self.calibration_menu = menu.addMenu(self._text("menu.calibration"))
 
+        menu.addAction(self._text("menu.advanced"), self._edit_advanced)
+
         notices: list[str] = []
         problem = store.open_last()
         if problem is not None:
@@ -93,6 +96,7 @@ class MainWindow(QMainWindow):
         self._detected: tuple[float, list[Person]] = (0.0, [])
         self._tracker = Tracker()
         self._advanced: AdvancedSettings = self.config.advanced
+        self._slow_since: float | None = None
         self._worker = DetectionWorker(self._load_detector, self._take_persons)
         self._calibration: CalibrationWindow | None = None
         self._apply_config()
@@ -210,6 +214,10 @@ class MainWindow(QMainWindow):
     def detection_message(self) -> str:
         return self._operation.message.text()
 
+    @property
+    def detection_status(self) -> QLabel:
+        return self._operation.detection_status
+
     def _show_detection(self) -> None:
         timestamp, persons = self._detected
         is_fresh = time.perf_counter() - timestamp < SHOW_PERSONS
@@ -220,6 +228,17 @@ class MainWindow(QMainWindow):
                 text = self._text("detection.loading")
             elif self._worker.state is WorkerState.FAILED:
                 text = self._text("detection.failed", problem=self._worker.problem)
+        is_live = self._reader is not None and self._reader.state is ReaderState.LIVE
+        is_running = is_live and self._worker.state is WorkerState.RUNNING
+        rate = self._worker.rate
+        # Right after the start there is no full second to count yet.
+        self._slow_since = (
+            (self._slow_since or time.perf_counter())
+            if is_running and rate < self._advanced.min_rate
+            else None
+        )
+        is_slow = self._slow_since is not None and time.perf_counter() - self._slow_since > 1
+        self._operation.show_detection_rate(rate, is_slow)
         self._operation.message.setText(text)
         self._operation.message.setVisible(bool(text))
 
@@ -227,6 +246,12 @@ class MainWindow(QMainWindow):
         dialog = SourceDialog(self._translator, self.config.video, self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.change_config(replace(self.config, video=dialog.source()))
+        dialog.deleteLater()
+
+    def _edit_advanced(self) -> None:
+        dialog = AdvancedDialog(self._translator, self.config.advanced, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.change_config(replace(self.config, advanced=dialog.settings()))
         dialog.deleteLater()
 
     def _edit_heads(self) -> None:

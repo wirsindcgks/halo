@@ -112,3 +112,25 @@ def test_result_of_an_old_camera_is_dropped() -> None:
     go_on.set()
     worker.close()
     assert results == []
+
+
+def test_rate_counts_the_finished_detections() -> None:
+    class Paced(PersonDetector):
+        def detect(self, frame: Frame) -> list[Detection]:
+            time.sleep(0.05)
+            return []
+
+    class Endless(FakeVideoInput):
+        def read(self) -> Frame:
+            time.sleep(0.005)
+            return Frame(np.zeros((4, 6, 3), dtype=np.uint8), time.perf_counter())
+
+    worker = DetectionWorker(Paced, lambda frame, found: None)
+    assert worker.rate == 0
+    reader = FrameReader(lambda: Endless([]))
+    worker.set_reader(reader)
+    time.sleep(1.2)
+    assert 8 <= worker.rate <= 20
+    reader.close()
+    wait_for(lambda: worker.rate == 0)
+    worker.close()

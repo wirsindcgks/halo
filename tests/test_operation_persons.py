@@ -8,9 +8,10 @@ import numpy as np
 import pytest
 from fakes import FakePersonDetector
 from operation import A, Make, Operator
+from PySide6.QtTest import QTest
 
 from halo.core.interfaces import Detection
-from halo.core.settings import SourceKind, VideoSource
+from halo.core.settings import AdvancedSettings, SourceKind, VideoSource
 
 LEFT = Detection(0.2, 0.1, 0.4, 0.9, 0.9)
 RIGHT = Detection(0.6, 0.1, 0.8, 0.9, 0.8)
@@ -88,3 +89,27 @@ def test_click_beside_the_persons_is_ignored(make: Make, video: VideoSource) -> 
     operator.card("A").person_button.click()
     operator.click(0.5, 0.5)
     assert not operator.window.engine.status("A").active
+
+
+@pytest.mark.parametrize(("min_rate", "warned"), [(1.0, False), (59.0, True)])
+def test_rate_is_shown_with_a_warning_when_it_is_too_low(
+    make: Make, video: VideoSource, min_rate: float, warned: bool
+) -> None:
+    operator = make(A)
+    operator.detector = FakePersonDetector([])
+    advanced = AdvancedSettings(min_rate=min_rate)
+    operator.window.change_config(replace(operator.window.config, advanced=advanced, video=video))
+    status = operator.window.detection_status
+    operator.wait_for(lambda: any(digit in status.text() for digit in "123456789"))
+    QTest.qWait(1200)
+    operator.window.refresh()
+    assert status.isVisible()
+    assert "fps" in status.text()
+    assert ("slow" in status.text()) is warned
+
+
+def test_rate_is_visible_without_a_camera(make: Make) -> None:
+    operator = make(A)
+    operator.refresh()
+    assert operator.window.detection_status.isVisible()
+    assert "0" in operator.window.detection_status.text()
