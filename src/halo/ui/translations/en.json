@@ -99,5 +99,7 @@
   "wash.move_dark": "Dark",
   "wash.move_lit": "With the light on",
   "wash.note": "Changes apply at once and until Halo is closed.",
-  "wash.save": "Store as default values"
+  "wash.save": "Store as default values",
+  "detection.loading": "The person detection is starting…",
+  "detection.failed": "The person detection does not work. Positions can still be used. ({problem})"
 }

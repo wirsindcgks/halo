@@ -69,7 +69,7 @@ class Engine:
             for removed in old.values():
                 removed.control.settings = _AT_ONCE
                 removed.control.disengage()
-                removed.control.update(time.monotonic())
+                removed.control.update(time.perf_counter())
 
     def status(self, name: str) -> HeadStatus:
         with self._lock:
@@ -139,7 +139,7 @@ class ControlLoop:
     def __init__(
         self,
         update: Callable[[float], None],
-        clock: Callable[[], float] = time.monotonic,
+        clock: Callable[[], float] = time.perf_counter,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._update = update

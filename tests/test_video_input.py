@@ -47,9 +47,9 @@ def test_file_can_repeat(video: str) -> None:
 
 def test_file_plays_in_real_time(video: str) -> None:
     source = OpenCvInput(VideoSource(SourceKind.FILE, video, repeat=True))
-    start = time.monotonic()
+    start = time.perf_counter()
     stamps = [frame.timestamp for _ in range(11) if (frame := source.read()) is not None]
-    assert 0.38 <= time.monotonic() - start < 0.8
+    assert 0.38 <= time.perf_counter() - start < 0.8
     assert stamps == sorted(stamps)
     source.close()
 

@@ -29,7 +29,7 @@ class OpenCvInput(VideoInput):
         self._is_file = source.kind is SourceKind.FILE
         rate = self._capture.get(cv2.CAP_PROP_FPS) if self._is_file else 0.0
         self._interval = 1 / rate if 0 < rate <= 1000 else 0.04
-        self._due = time.monotonic()
+        self._due = time.perf_counter()
 
     def read(self) -> Frame | None:
         ok, image = self._capture.read()
@@ -43,13 +43,13 @@ class OpenCvInput(VideoInput):
             raise VideoInputError(f"{self._source.shown_address}: no picture")
         if self._is_file:
             self._wait_until_due()
-        return Frame(np.asarray(image, dtype=np.uint8), time.monotonic())
+        return Frame(np.asarray(image, dtype=np.uint8), time.perf_counter())
 
     def close(self) -> None:
         self._capture.release()
 
     def _wait_until_due(self) -> None:
-        now = time.monotonic()
+        now = time.perf_counter()
         if self._due > now:
             time.sleep(self._due - now)
         elif now - self._due > 1:

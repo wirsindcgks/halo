@@ -1,6 +1,7 @@
 """The core must stay free of Qt, camera, detection and network code."""
 
 import ast
+import re
 import sys
 from pathlib import Path
 
@@ -35,6 +36,16 @@ def forbidden_imports(core: Path) -> list[str]:
 
 def test_core_has_no_forbidden_imports() -> None:
     assert forbidden_imports(Path(halo.core.__file__).parent) == []
+
+
+def test_only_the_detection_depends_on_ultralytics() -> None:
+    package = Path(halo.core.__file__).parent.parent
+    users = {
+        path.relative_to(package).parts[0]
+        for path in package.rglob("*.py")
+        if re.search(r"^\s*(import|from) (ultralytics|torch)", path.read_text("utf-8"), re.M)
+    }
+    assert users == {"detection"}
 
 
 def test_check_finds_forbidden_imports(tmp_path: Path) -> None:

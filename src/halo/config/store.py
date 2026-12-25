@@ -27,6 +27,11 @@ class ConfigStore:
         """The folder for the OSC profiles of the user."""
         return self._directory / "profiles"
 
+    @property
+    def model_directory(self) -> Path:
+        """The folder for the models of the person detection."""
+        return self._directory / "models"
+
     def open_last(self) -> str | None:
         """Load the last used file, or the default file, which is created if it is missing.
 

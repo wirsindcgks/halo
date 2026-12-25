@@ -37,9 +37,9 @@ class SteppedInput(VideoInput):
 
 
 def wait_for(condition: Callable[[], bool]) -> None:
-    end = time.monotonic() + 3
+    end = time.perf_counter() + 3
     while not condition():
-        assert time.monotonic() < end, "timed out"
+        assert time.perf_counter() < end, "timed out"
         time.sleep(0.005)
 
 
@@ -60,11 +60,11 @@ def test_opening_a_slow_source_does_not_block() -> None:
         go_on.wait(5)
         return SteppedInput(0)
 
-    start = time.monotonic()
+    start = time.perf_counter()
     reader = FrameReader(open_slowly)
     assert reader.state is ReaderState.OPENING
     reader.close()
-    assert time.monotonic() - start < 1
+    assert time.perf_counter() - start < 1
     go_on.set()
 
 

@@ -40,8 +40,8 @@ def test_window_shows_every_message_and_the_rate_per_address(qapp: QApplication)
     output.send("A", LightValues(13.5, 0, 20, 0))
     output.release("A")
     output.close()
-    end = time.monotonic() + 3
-    while window.log.toPlainText().count("\n") < 2 and time.monotonic() < end:
+    end = time.perf_counter() + 3
+    while window.log.toPlainText().count("\n") < 2 and time.perf_counter() < end:
         QTest.qWait(10)
     lines = window.log.toPlainText().splitlines()
     assert [re.sub(r"^\d\d:\d\d:\d\d\.\d{3}  ", "", line) for line in lines] == [
@@ -62,9 +62,9 @@ def test_invalid_packet_is_shown_and_does_not_stop_the_monitor(qapp: QApplicatio
     receiver = OscReceiver(0)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
         sender.sendto(b"nonsense", ("127.0.0.1", receiver.port))
-    end = time.monotonic() + 3
+    end = time.perf_counter() + 3
     messages = receiver.receive()
-    while not messages and time.monotonic() < end:
+    while not messages and time.perf_counter() < end:
         time.sleep(0.01)
         messages = receiver.receive()
     assert [(m.address, m.values) for m in messages] == [("?", (b"nonsense",))]

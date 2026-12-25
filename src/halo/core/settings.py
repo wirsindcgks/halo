@@ -43,3 +43,24 @@ class WashSettings:
             raise ValueError("times must not be negative")
         if not 0 <= self.max_brightness <= 1:
             raise ValueError("max_brightness must be from 0 to 1")
+
+
+class ModelSize(StrEnum):
+    """Larger models find persons more reliably but are slower."""
+
+    NANO = "nano"
+    SMALL = "small"
+    MEDIUM = "medium"
+
+
+@dataclass(frozen=True)
+class AdvancedSettings:
+    """Settings that are not needed in everyday use."""
+
+    model: ModelSize = ModelSize.NANO
+    resolution: int = 640
+    """Longest side of the picture the model gets, in pixels. Smaller is faster."""
+
+    def __post_init__(self) -> None:
+        if not 160 <= self.resolution <= 1920 or self.resolution % 32:
+            raise ValueError("resolution must be a multiple of 32 from 160 to 1920")
