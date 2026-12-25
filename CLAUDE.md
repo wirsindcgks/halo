@@ -22,7 +22,8 @@ Run them in the worktree, after `uv sync` (`python -m uv` if `uv` is not on the 
 - OSC monitor (test output without Lightkey): `uv run python -m halo.tools.osc_monitor --port 21600`
 - Simulated stage (takes the place of camera, Lightkey and moving heads):
   `uv run python -m halo.tools.stage`
-- Unit tests: `uv run python -m pytest`; the test of OpenVINO needs `uv sync --extra openvino`.
+- Unit tests: `uv run python -m pytest`; the test of OpenVINO needs `uv sync --extra openvino`,
+  the one of DirectML `--extra amd` and an AMD graphics card on Windows 11.
   The tests that draw the simulated stage are skipped without a screen; `QT_QPA_PLATFORM=windows` runs
   them on Windows.
 - Type check: `uv run python -m pyright`

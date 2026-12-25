@@ -18,6 +18,11 @@ dependencies = [
 [project.optional-dependencies]
 # Runs the detection on Intel hardware.
 openvino = ["openvino>=2025.2"]
+# Runs the detection on AMD graphics cards. Only for Windows.
+amd = [
+    "onnx>=1.16; sys_platform == 'win32'",
+    "onnxruntime-windowsml>=1.30; sys_platform == 'win32'",
+]
 
 [project.scripts]
 halo = "halo.app:main"

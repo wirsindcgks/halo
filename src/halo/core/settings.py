@@ -66,6 +66,8 @@ class Acceleration(StrEnum):
     """NVIDIA graphics card."""
     MPS = "mps"
     """Apple chip."""
+    DIRECTML = "directml"
+    """AMD graphics card, on Windows."""
     OPENVINO = "openvino"
     """Intel hardware. Also makes other processors faster."""
 
