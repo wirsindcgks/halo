@@ -35,7 +35,7 @@ Mean / largest error in meters, both moving heads, 240 places:
 - **Projective, corrected (chosen).** Exact at the points, and it takes up what the model does not know, such
   as lens distortion.
 - Projective only: evens out errors of aiming a little better, but misses points the operator has set.
-- Spline with more points: needs about 21 points for the same result.
+- Spline with more points: needs about 21 points for a similar result with exact values.
 
 ## How it works
 

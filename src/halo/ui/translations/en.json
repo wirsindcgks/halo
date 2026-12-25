@@ -67,7 +67,7 @@
   "calibration.keys": "Arrow keys move the wash by 1°, with Shift by 0.1°.",
   "calibration.take": "Take over for this point",
   "calibration.delete": "Delete the point",
-  "calibration.tip_points": "Click in the picture to set a point. Spread them freely over the stage: at least 4, better 6 to 9, the outer ones close to the edge of the allowed area.",
+  "calibration.tip_points": "Click in the picture to set a point. Spread them freely over the stage: at least 4, better 6, the outer ones close to the edge of the allowed area.",
   "calibration.tip_aim": "A person stands on the point. Aim the wash at the upper body and set the zoom so that it lights exactly one person.",
   "calibration.pan_apart": "The pan values of the points are more than 360° apart. The wash would take the long way round. Aim at all points within one connected pan range.",
   "calibration.error.too_few": "At least 4 points are needed.",

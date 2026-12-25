@@ -162,14 +162,14 @@ def _fit_directions(positions: _Array, directions: _Array) -> _Array:
     )
     equations = crosses[:, :, :, None] * positions[:, None, None, :]
     weights: _Array = np.ones(len(positions))
-    matrix = np.eye(3)
+    matrix: _Array = np.eye(3)
     for _ in range(5):
-        system = (equations * weights[:, None, None, None]).reshape(-1, 9)
+        system: _Array = (equations * weights[:, None, None, None]).reshape(-1, 9)
         _, sizes, rows = np.linalg.svd(system)
         if sizes[7] < MIN_CLEARNESS * sizes[0]:
             raise _NoPerspective("several matrices fit the points")
         matrix = rows[8].reshape(3, 3)
-        ways = positions @ matrix.T
+        ways: _Array = positions @ matrix.T
         along: _Array = np.sum(ways * directions, axis=1)
         if along.sum() < 0:
             matrix, along = -matrix, -along
