@@ -89,7 +89,7 @@ def test_person_is_followed_in_the_dark_until_they_are_lost(make: Make, video: V
     play(operator, video)
     operator.wait_for(lambda: len(operator.window.video.persons) == 1)
     follow(operator, "A", RIGHT)
-    operator.card("A").light_button.click()
+    operator.card("A").quick_button.click()
     operator.wait_for(lambda: operator.last_dimmer("A") == 0)
     assert operator.card("A").state_label.text() == "Follows in the dark"
     assert list(operator.window.video.followed.values()) == [LIGHT_OFF]
@@ -97,7 +97,7 @@ def test_person_is_followed_in_the_dark_until_they_are_lost(make: Make, video: V
     advanced = replace(operator.window.config.advanced, resolution=320, loss_time=0.2)
     operator.window.change_config(replace(operator.window.config, advanced=advanced))
     operator.wait_for(lambda: operator.card("A").state_label.text() == "Person lost")
-    assert not operator.card("A").light_button.isEnabled()
+    assert not operator.card("A").quick_button.isEnabled()
 
 
 def test_click_beside_the_persons_is_ignored(make: Make, video: VideoSource) -> None:

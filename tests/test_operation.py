@@ -29,7 +29,7 @@ def test_all_moving_heads_are_shown_and_released(make: Make) -> None:
     assert list(operator.window.cards.cards) == ["A", "B"]
     for name in ("A", "B"):
         card = operator.card(name)
-        assert card.state_label.text() == "With Lightkey"
+        assert card.state_label.text() == "Not controlled"
         assert not engaged(operator, name)
         assert card.quick_button.isVisible()
         assert not card.position_button.isVisible()
@@ -40,11 +40,31 @@ def test_quick_button_engages_and_selects(make: Make) -> None:
     operator.card("A").quick_button.click()
     card = operator.card("A")
     assert engaged(operator, "A") and not engaged(operator, "B")
+    assert card.small_position_button.isVisible() and card.small_person_button.isVisible()
+    assert not card.position_button.isVisible()  # The card stays small.
+    assert card.quick_button.isVisible() and not card.quick_button.isEnabled()
+    assert card.release_button.text().startswith("Release control")
+    assert card.state_label.text() == "Click a position"
+    card.select_button.click()
     assert card.position_button.isVisible() and card.release_button.isVisible()
-    assert not card.quick_button.isVisible()
-    assert card.state_label.text() == "Choose a target"
+    assert not card.small_position_button.isVisible()
     card.release_button.click()
     assert not engaged(operator, "A")
+
+
+def test_target_is_chosen_from_a_small_card(make: Make) -> None:
+    operator = make(A, B)
+    for name in ("A", "B"):
+        operator.card(name).quick_button.click()
+    operator.card("B").select_button.click()  # B is open now.
+    operator.card("A").small_position_button.click()
+    card = operator.card("A")
+    assert card.small_position_button.isChecked()
+    assert not card.position_button.isVisible()
+    assert not operator.card("B").position_button.isVisible()
+    operator.click(0.5, 0.5)
+    operator.wait_for(lambda: operator.last_pan("A") == pytest.approx(50, abs=1))
+    assert not operator.window.engine.status("B").active
 
 
 def test_number_key_engages_and_releases(make: Make) -> None:
@@ -60,10 +80,10 @@ def test_number_key_engages_and_releases(make: Make) -> None:
 
 def test_click_in_the_picture_sends_the_wash_there(make: Make) -> None:
     operator = make(A)
-    operator.card("A").engage_button.click()
-    operator.click(0.5, 0.5)  # Nothing is chosen yet.
-    assert not operator.window.engine.status("A").active
-    operator.card("A").position_button.click()
+    operator.click(0.5, 0.5)
+    assert operator.output.sent == []
+    # Two clicks are enough: take control and choose the position.
+    operator.card("A").quick_button.click()
     operator.click(0.5, 0.5)
     operator.wait_for(lambda: operator.last_pan("A") == pytest.approx(50, abs=1))
     assert operator.card("A").state_label.text() == "At the position"
@@ -90,14 +110,14 @@ def test_light_off_keeps_the_target(make: Make) -> None:
     operator = make(A)
     at_position(operator, "A")
     operator.wait_for(lambda: operator.last_dimmer("A") == 1)
-    operator.card("A").light_button.click()
+    operator.card("A").quick_button.click()
     operator.wait_for(lambda: operator.last_dimmer("A") == 0)
     card = operator.card("A")
     assert card.state_label.text() == "Position, light off"
-    assert card.light_button.text() == "Light on"
+    assert card.quick_button.toolTip() == "Light on"
     [target] = operator.window.video.targets
     assert target.colour == LIGHT_OFF
-    card.light_button.click()
+    card.quick_button.click()
     operator.wait_for(lambda: operator.last_dimmer("A") == 1)
     operator.refresh()
     assert operator.window.video.targets[0].colour != LIGHT_OFF
@@ -105,12 +125,26 @@ def test_light_off_keeps_the_target(make: Make) -> None:
 
 def test_light_of_a_small_card_is_switched_with_the_quick_button(make: Make) -> None:
     operator = make(A, B)
-    assert not operator.card("A").light_button.isEnabled()
     at_position(operator, "A")
     operator.card("B").select_button.click()
     operator.card("A").quick_button.click()
     assert not operator.window.engine.status("A").light
-    assert operator.card("B").settings_button.isVisible()  # B stays selected.
+    assert operator.card("B").settings_button.isVisible()  # B stays open.
+
+
+def test_light_button_stays_at_the_top_right(make: Make) -> None:
+    operator = make(B)
+    at_position(operator, "B")
+
+    def corner() -> QPoint:
+        card = operator.card("B")
+        QApplication.processEvents()
+        assert card.quick_button.isVisible()
+        return QPoint(card.width(), 0) - card.quick_button.geometry().topRight()
+
+    large = corner()
+    operator.card("B").select_button.click()
+    assert corner() == large
 
 
 def test_release_ends_the_target_and_gives_the_moving_head_back(make: Make) -> None:
@@ -119,19 +153,22 @@ def test_release_ends_the_target_and_gives_the_moving_head_back(make: Make) -> N
     operator.wait_for(lambda: bool(operator.output.sent))
     operator.card("A").release_button.click()
     operator.wait_for(lambda: operator.output.released == ["A"])
-    assert operator.card("A").state_label.text() == "With Lightkey"
-    operator.card("A").engage_button.click()
-    operator.click(0.5, 0.5)  # The next target has to be chosen again.
+    assert operator.card("A").state_label.text() == "Not controlled"
+    operator.click(0.3, 0.5)  # Halo has no control any more.
     assert not operator.window.engine.status("A").active
 
 
 def test_second_click_on_the_name_makes_the_card_small(make: Make) -> None:
-    operator = make(A)
-    operator.card("A").select_button.click()
-    large = operator.card("A").size()
-    operator.card("A").select_button.click()
-    small = operator.card("A").size()
-    assert small.width() < large.width() and small.height() < large.height()
+    operator = make(B)
+    operator.card("B").engage_button.click()
+    operator.card("B").position_button.click()
+    operator.card("B").select_button.click()
+    large = operator.card("B").size()
+    operator.card("B").select_button.click()
+    small = operator.card("B").size()
+    assert small.width() == large.width() and small.height() < large.height()
+    operator.click(0.5, 0.5)  # The picture still belongs to it.
+    assert operator.window.engine.status("B").active
 
 
 @pytest.mark.parametrize("enabled", [True, False])
@@ -140,11 +177,11 @@ def test_click_on_a_card_does_not_reach_the_picture(make: Make, enabled: bool) -
     operator.card("B").engage_button.click()
     operator.card("B").position_button.click()
     card = operator.card("B")
-    card.light_button.setEnabled(enabled)
+    card.quick_button.setEnabled(enabled)
     clicks: list[float] = []
     operator.window.video.clicked.connect(lambda x, _: clicks.append(x))  # pyright: ignore
     QTest.mouseClick(card, Qt.MouseButton.LeftButton, pos=QPoint(2, 2))
-    QTest.mouseClick(card.light_button, Qt.MouseButton.LeftButton)
+    QTest.mouseClick(card.quick_button, Qt.MouseButton.LeftButton)
     assert clicks == []
 
 
@@ -190,8 +227,8 @@ def test_cards_stay_inside_a_smaller_window(make: Make) -> None:
 
 
 def test_long_names_do_not_make_the_card_wider(make: Make) -> None:
-    name, program = "Moving head at the far left " * 3, "A lighting program with a long name"
-    operator = make(replace(A, profile="Lightkey"), MovingHead(name, profile=program))
+    name = "Moving head at the far left " * 3
+    operator = make(replace(A, profile="Lightkey"), MovingHead(name, profile="X"))
     widths = {operator.card(n).sizeHint().width() for n in ("A", name)}
     assert len(widths) == 1
 
@@ -245,5 +282,9 @@ def test_buttons_are_large_enough_for_a_finger(make: Make) -> None:
     operator.card("A").engage_button.click()
     card = operator.card("A")
     QApplication.processEvents()
-    for button in (card.select_button, card.position_button, card.light_button):
+    small = (card.small_position_button, card.small_person_button, card.quick_button)
+    assert all(min(button.width(), button.height()) >= 44 for button in small)
+    card.select_button.click()
+    QApplication.processEvents()
+    for button in (card.select_button, card.position_button, card.settings_button):
         assert min(button.width(), button.height()) >= 44
