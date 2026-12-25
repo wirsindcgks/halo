@@ -47,6 +47,8 @@ def _moving_heads() -> tuple[MovingHead, ...]:
             pan_range=PAN_RANGE,
             tilt_range=TILT_RANGE,
             zoom_range=ZOOM_RANGE,
+            pan_time=round((PAN_RANGE[1] - PAN_RANGE[0]) / PAN_SPEED, 1),
+            tilt_time=round((TILT_RANGE[1] - TILT_RANGE[0]) / TILT_SPEED, 1),
             profile=PROFILE,
             addresses=profile.addresses(name),
         )

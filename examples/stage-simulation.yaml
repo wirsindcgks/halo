@@ -16,6 +16,8 @@ heads:
   zoom_range:
   - 6.0
   - 50.0
+  pan_time: 3.0
+  tilt_time: 1.5
   invert_pan: false
   invert_tilt: false
   profile: Lightkey
@@ -146,6 +148,7 @@ heads:
     fade_in: 1.0
     fade_out: 1.0
     move_lit: false
+    reserve: 0.5
   card: null
 - name: W2
   pan_range:
@@ -157,6 +160,8 @@ heads:
   zoom_range:
   - 6.0
   - 50.0
+  pan_time: 3.0
+  tilt_time: 1.5
   invert_pan: false
   invert_tilt: false
   profile: Lightkey
@@ -287,6 +292,7 @@ heads:
     fade_in: 1.0
     fade_out: 1.0
     move_lit: false
+    reserve: 0.5
   card: null
 advanced:
   model: nano

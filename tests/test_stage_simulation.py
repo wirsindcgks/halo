@@ -7,11 +7,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from fakes import FakeLightOutput
 
 from halo.config.model import Config
 from halo.config.schema import from_data, read_yaml
 from halo.core.area import contains
 from halo.core.calibration import Interpolator
+from halo.core.engine import Engine
 from halo.core.interfaces import LightValues
 from halo.outputs.osc import OscOutput
 from halo.outputs.profile import load_profiles
@@ -182,6 +184,42 @@ def test_calibration_lights_persons_between_the_points(distance: float) -> None:
             assert wash.distance_to(target) < 0.25
             width = 2 * math.dist(wash.position, target) * math.tan(math.radians(zoom / 2))
             assert 1.5 < width < 2.3
+
+
+def test_light_comes_on_when_the_wash_has_arrived() -> None:
+    camera, simulation = Camera(), Simulation()
+    config = halo_configuration(camera, 8554)
+
+    class Wire(FakeLightOutput):
+        def send(self, device: str, values: LightValues) -> None:
+            wash = next(wash for wash in simulation.heads if wash.device.name == device)
+            for name in ("pan", "tilt", "zoom", "dimmer"):
+                wash.set(name, getattr(values, name))
+
+    engine = Engine(Wire())
+    engine.set_heads(config.heads)
+    engine.engage("W1")
+    wash, now = simulation.heads[0], 0.0
+    waits: list[float] = []
+    for x, y in ((5, 1), (4.5, 1), (-5, 4), (0, 2)):
+        target = on_stage(x, y)
+        [place] = camera.project(target).tolist()
+        assert engine.go_to("W1", *place)
+        dark_since = None
+        while dark_since is None or not wash.dimmer:
+            engine.update(now)
+            if dark_since is None and not wash.dimmer:
+                dark_since = now
+            simulation.step(0.025)
+            now += 0.025
+            assert now < 100
+        waits.append(now - dark_since)
+        assert wash.distance_to(target) < 0.25
+        for _ in range(60):
+            engine.update(now)
+            simulation.step(0.025)
+            now += 0.025
+    assert waits[1] < 0.8 < waits[2] < 2.5
 
 
 def test_example_configuration_is_up_to_date(tmp_path: Path) -> None:

@@ -13,6 +13,10 @@ heads:
     pan_range: [-270, 270] # Degrees, 0 is the middle
     tilt_range: [-135, 135]
     zoom_range: [10, 60] # Beam angle in degrees
+    # Seconds for the full pan and the full tilt range. With both, Halo calculates when the wash has
+    # arrived. 0: unknown, wait_time applies.
+    pan_time: 0
+    tilt_time: 0
     profile: Lightkey
     addresses:
       pan: /fixture/W1/overrides/panAngle
@@ -39,6 +43,7 @@ heads:
       fade_in: 1
       fade_out: 1
       move_lit: false # true: move to a new position with the light on
+      reserve: 0.5 # Seconds added to the calculated time, instead of wait_time
 
   - name: W2
     profile: Lightkey

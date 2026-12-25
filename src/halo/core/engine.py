@@ -9,10 +9,11 @@ from dataclasses import dataclass
 from halo.core.area import contains
 from halo.core.calibration import CalibrationError, Interpolator
 from halo.core.control import Aim, HeadControl
-from halo.core.devices import MovingHead
+from halo.core.devices import MovingHead, Range
 from halo.core.interfaces import LightOutput, Person
 from halo.core.settings import AdvancedSettings, WashSettings
 from halo.core.smoothing import MotionFilter
+from halo.core.travel import Travel
 
 UPDATES_PER_SECOND = 40
 _AT_ONCE = WashSettings(wait_time=0.0, fade_in=0.0, fade_out=0.0)
@@ -40,9 +41,17 @@ class HeadStatus:
     """Why the moving head cannot be used: the key of a `CalibrationError`, or empty."""
 
 
+def _axes(head: MovingHead) -> tuple[tuple[Range, float], ...]:
+    return (head.pan_range, head.pan_time), (head.tilt_range, head.tilt_time)
+
+
+def _travel(head: MovingHead) -> Travel | None:
+    return Travel(_axes(head)) if head.is_timed else None
+
+
 class _Head:
     def __init__(self, head: MovingHead, output: LightOutput) -> None:
-        self.control = HeadControl(head.name, output, head.settings)
+        self.control = HeadControl(head.name, output, head.settings, _travel(head))
         self.position: tuple[float, float] | None = None
         self.person: int | None = None
         self.motion: MotionFilter | None = None
@@ -54,6 +63,8 @@ class _Head:
     def configure(self, head: MovingHead) -> None:
         if head.settings != self.head.settings:
             self.control.settings = head.settings
+        if _axes(head) != _axes(self.head):
+            self.control.travel = _travel(head)
         self.head = head
         self.problem = ""
         self.interpolator: Interpolator | None = None

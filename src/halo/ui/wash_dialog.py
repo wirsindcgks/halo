@@ -1,5 +1,7 @@
 """The settings menu of one wash. Changes apply at once and are stored only on request."""
 
+from typing import cast
+
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -19,6 +21,7 @@ from halo.ui.widgets import slider_box
 
 TOUCH_HEIGHT = 44
 MAX_WAIT = 15.0
+MAX_RESERVE = 5.0
 MAX_FADE = 20.0
 
 
@@ -32,7 +35,10 @@ class WashDialog(QDialog):
         name: str,
         settings: WashSettings,
         parent: QWidget | None = None,
+        *,
+        calculated: bool = False,
     ) -> None:
+        """`calculated`: Halo knows how fast the moving head is, so there is no fixed time."""
         super().__init__(parent)
         self._text = translator.text
         self.setWindowTitle(self._text("wash.title", name=name))
@@ -42,6 +48,9 @@ class WashDialog(QDialog):
         # Larger values from the file stay possible.
         wait_limit = max(MAX_WAIT, settings.wait_time)
         self.wait_time = self._row("wait_time", settings.wait_time, wait_limit, " s", 1)
+        reserve_limit = max(MAX_RESERVE, settings.reserve)
+        self.reserve = self._row("reserve", settings.reserve, reserve_limit, " s", 1)
+        self._hide_row(self.wait_time if calculated else self.reserve)
         self.max_brightness = self._row("max_brightness", percent, 100, " %", 0)
         fade_limit = max(MAX_FADE, settings.fade_in, settings.fade_out)
         self.fade_in = self._row("fade_in", settings.fade_in, fade_limit, " s", 1)
@@ -89,6 +98,14 @@ class WashDialog(QDialog):
         self._grid.addWidget(box, row, 2)
         return box
 
+    def _hide_row(self, box: QDoubleSpinBox) -> None:
+        row, *_ = cast(tuple[int, ...], self._grid.getItemPosition(self._grid.indexOf(box)))
+        for column in range(3):
+            item = self._grid.itemAtPosition(row, column)
+            widget = None if item is None else item.widget()
+            if widget is not None:
+                widget.hide()
+
     def _report(self) -> None:
         self.changed.emit(
             WashSettings(
@@ -97,5 +114,6 @@ class WashDialog(QDialog):
                 fade_in=self.fade_in.value(),
                 fade_out=self.fade_out.value(),
                 move_lit=self.move_lit.isChecked(),
+                reserve=self.reserve.value(),
             )
         )

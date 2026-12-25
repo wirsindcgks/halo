@@ -47,6 +47,9 @@ class MovingHead:
     pan_range: Range = (-270.0, 270.0)
     tilt_range: Range = (-135.0, 135.0)
     zoom_range: Range = (10.0, 60.0)
+    pan_time: float = 0.0
+    tilt_time: float = 0.0
+    """How long the full range takes, in seconds. 0 means unknown."""
     invert_pan: bool = False
     invert_tilt: bool = False
     profile: str = ""
@@ -72,11 +75,18 @@ class MovingHead:
                 raise InvalidDevice(key, f"{key}: the minimum must be below the maximum")
         if self.zoom_range[0] <= 0:
             raise InvalidDevice("zoom_range", "zoom_range: the minimum must be above 0")
+        if min(self.pan_time, self.tilt_time) < 0 or (self.pan_time > 0) != (self.tilt_time > 0):
+            raise InvalidDevice("move_time", "pan_time and tilt_time: both above 0, or both 0")
         for f in fields(self.addresses):
             address: str = getattr(self.addresses, f.name)
             if address and (not address.startswith("/") or " " in address):
                 text = f"address {address!r} must start with / and have no spaces"
                 raise InvalidDevice("address", text)
+
+    @property
+    def is_timed(self) -> bool:
+        """Whether the time of a move can be calculated."""
+        return self.pan_time > 0 and self.tilt_time > 0
 
 
 def check_names(heads: Iterable[MovingHead]) -> None:
