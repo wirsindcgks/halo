@@ -1,0 +1,61 @@
+# Example configuration of Halo: a network camera and two washes in Lightkey.
+# Open it with File > Open configuration. Halo writes every change into the opened file and drops
+# these comments then, so work on a copy.
+#
+# The pan, tilt and zoom values are made up. Calibrate your own moving heads before you use them.
+
+video:
+  kind: rtsp # none, device, rtsp or file
+  address: rtsp://192.168.0.10:554/stream # device: number of the camera; file: path of the video
+
+heads:
+  - name: W1 # The short name of the fixture in Lightkey
+    pan_range: [-270, 270] # Degrees, 0 is the middle
+    tilt_range: [-135, 135]
+    zoom_range: [10, 60] # Beam angle in degrees
+    profile: Lightkey
+    addresses:
+      pan: /fixture/W1/overrides/panAngle
+      tilt: /fixture/W1/overrides/tiltAngle
+      zoom: /fixture/W1/overrides/zoomAngle
+      dimmer: /fixture/W1/overrides/dimmer
+      release: /fixture/W1/overrides/clear
+    # x and y are positions in the picture: 0, 0 is the top left corner, 1, 1 the bottom right one.
+    points:
+      - { x: 0.1, y: 0.4, pan: -40, tilt: 38, zoom: 14 }
+      - { x: 0.5, y: 0.4, pan: -5, tilt: 34, zoom: 16 }
+      - { x: 0.9, y: 0.4, pan: 30, tilt: 38, zoom: 14 }
+      - { x: 0.1, y: 0.8, pan: -48, tilt: 52, zoom: 18 }
+      - { x: 0.5, y: 0.8, pan: -6, tilt: 47, zoom: 21 }
+      - { x: 0.9, y: 0.8, pan: 37, tilt: 52, zoom: 18 }
+    # The wash only goes to positions in this area. Without it, the whole picture is allowed.
+    area: [[0.1, 0.4], [0.9, 0.4], [0.9, 0.8], [0.1, 0.8]]
+    settings:
+      wait_time: 2 # Seconds in the dark at a new position before fading in
+      max_brightness: 1 # From 0 to 1
+      fade_in: 1
+      fade_out: 1
+      move_lit: false # true: move to a new position with the light on
+
+  - name: W2
+    profile: Lightkey
+    addresses:
+      pan: /fixture/W2/overrides/panAngle
+      tilt: /fixture/W2/overrides/tiltAngle
+      zoom: /fixture/W2/overrides/zoomAngle
+      dimmer: /fixture/W2/overrides/dimmer
+      release: /fixture/W2/overrides/clear
+    points:
+      - { x: 0.1, y: 0.4, pan: -30, tilt: 39, zoom: 14 }
+      - { x: 0.9, y: 0.4, pan: 41, tilt: 38, zoom: 14 }
+      - { x: 0.1, y: 0.8, pan: -37, tilt: 53, zoom: 18 }
+      - { x: 0.9, y: 0.8, pan: 49, tilt: 52, zoom: 18 }
+    area: [[0.1, 0.4], [0.9, 0.4], [0.9, 0.8], [0.1, 0.8]]
+
+advanced:
+  model: nano # nano, small or medium
+  resolution: 640
+  acceleration: auto # auto, cpu, cuda, mps or openvino
+  smoothing: 0.5 # From 0 (at once) to 1 (very calm)
+  loss_time: 1 # A wash fades out when its person was not detected for this long
+  min_rate: 12 # Below this number of detections per second, a warning is shown
