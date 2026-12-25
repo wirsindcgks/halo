@@ -118,3 +118,96 @@ def test_waiting_for_a_newer_frame() -> None:
     second = reader.wait_newer(first, timeout=3)
     assert second is not None and second.timestamp == 2
     reader.close()
+
+
+class Camera(VideoInput):
+    """A live camera that delivers the picture of the test all the time."""
+
+    def __init__(self) -> None:
+        self.number = 1
+        self.changes = False
+        self.error = False
+
+    def read(self) -> Frame | None:
+        time.sleep(0.002)
+        if self.error:
+            raise VideoInputError("lost")
+        self.number += self.changes
+        return make_frame(self.number % 250)
+
+    def close(self) -> None:
+        pass
+
+
+def test_lost_camera_is_opened_again() -> None:
+    opened: list[Camera] = []
+
+    def open_input() -> VideoInput:
+        if len(opened) == 1 and opened[0].error:
+            opened[0].error = False
+            raise VideoInputError("still missing")
+        opened.append(Camera())
+        opened[-1].changes = True
+        return opened[-1]
+
+    reader = FrameReader(open_input, is_live=True, retry=0.05)
+    wait_for(lambda: reader.state is ReaderState.LIVE)
+    opened[0].error = True
+    wait_for(lambda: reader.state is ReaderState.FAILED)
+    old = reader.latest
+    wait_for(lambda: reader.state is ReaderState.LIVE and reader.latest is not old)
+    assert len(opened) == 2
+    reader.close()
+
+
+def test_closing_ends_the_attempts_to_open_the_camera() -> None:
+    attempts: list[float] = []
+
+    def open_input() -> VideoInput:
+        attempts.append(time.perf_counter())
+        raise VideoInputError("missing")
+
+    reader = FrameReader(open_input, is_live=True, retry=0.02)
+    wait_for(lambda: len(attempts) >= 3)
+    reader.close()
+    time.sleep(0.05)
+    count = len(attempts)
+    time.sleep(0.1)
+    assert len(attempts) == count
+
+
+def test_camera_that_repeats_the_same_picture_is_frozen() -> None:
+    camera = Camera()
+    camera.changes = True
+    reader = FrameReader(lambda: camera, is_live=True, frozen_after=0.2)
+    wait_for(lambda: reader.state is ReaderState.LIVE)
+    camera.changes = False
+    wait_for(lambda: reader.state is ReaderState.FROZEN)
+    frozen = reader.latest
+    # The detection must not take the old picture for a new one.
+    assert reader.wait_newer(frozen, timeout=0.05) is None
+    camera.changes = True
+    wait_for(lambda: reader.state is ReaderState.LIVE)
+    assert reader.latest is not frozen
+    reader.close()
+
+
+def test_camera_that_delivers_nothing_is_frozen() -> None:
+    video = SteppedInput(2)
+    reader = FrameReader(lambda: video, is_live=True, frozen_after=0.1)
+    video.allowed.release()
+    wait_for(lambda: reader.state is ReaderState.LIVE)
+    wait_for(lambda: reader.state is ReaderState.FROZEN)
+    video.allowed.release()
+    wait_for(lambda: reader.state is ReaderState.LIVE)
+    reader.close()
+
+
+def test_still_picture_in_a_file_is_not_frozen() -> None:
+    reader = FrameReader(Camera, frozen_after=0.02)
+    wait_for(lambda: reader.state is ReaderState.LIVE)
+    first = reader.latest
+    time.sleep(0.1)
+    assert reader.state is ReaderState.LIVE
+    assert reader.latest is not first
+    reader.close()

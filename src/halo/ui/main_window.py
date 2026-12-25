@@ -30,6 +30,7 @@ from halo.ui.heads_dialog import HeadsDialog
 from halo.ui.i18n import Translator
 from halo.ui.operation_view import OperationView
 from halo.ui.source_dialog import SourceDialog
+from halo.ui.video_view import VideoView
 from halo.ui.wash_dialog import WashDialog
 
 SHOW_PERSONS = 1.0
@@ -130,24 +131,29 @@ class MainWindow(QMainWindow):
         if self._closing and self.engine.all_released:
             self.close()
             return
-        if self._calibration is not None:
-            self._calibration.view.show_frame(None if self._reader is None else self._reader.latest)
         self._operation.refresh()
         self._lock_setup(not self.engine.all_released)
         self._show_detection()
+        views: list[VideoView] = [self.video]
+        if self._calibration is not None:
+            views.append(self._calibration.view)
+        for view in views:
+            view.show_frame(None if self._reader is None else self._reader.latest)
+            view.show_message(self._camera_message())
+
+    def _camera_message(self) -> str:
         address = self._source.shown_address
-        if self._reader is None:
-            self.video.show_frame(None)
-            self.video.show_message(self._text("main.no_camera"))
-            return
-        self.video.show_frame(self._reader.latest)
-        match self._reader.state:
+        match None if self._reader is None else self._reader.state:
+            case None:
+                return self._text("main.no_camera")
             case ReaderState.OPENING:
-                self.video.show_message(self._text("main.opening", address=address))
+                return self._text("main.opening", address=address)
             case ReaderState.FAILED:
-                self.video.show_message(self._text("main.camera_failed", address=address))
+                return self._text("main.camera_failed", address=address)
+            case ReaderState.FROZEN:
+                return self._text("main.camera_frozen")
             case ReaderState.LIVE | ReaderState.ENDED:
-                self.video.show_message("")
+                return ""
 
     def _lock_setup(self, locked: bool) -> None:
         """Moving heads must not change while Halo controls them."""
@@ -193,7 +199,8 @@ class MainWindow(QMainWindow):
         if self._reader is not None:
             self._reader.close()
         no_camera = source.kind is SourceKind.NONE
-        self._reader = None if no_camera else FrameReader(lambda: OpenCvInput(source))
+        is_live = source.kind is not SourceKind.FILE
+        self._reader = None if no_camera else FrameReader(lambda: OpenCvInput(source), is_live)
         self._worker.set_reader(self._reader)
         self._detected = (0.0, [])
         self._tracker = Tracker()
