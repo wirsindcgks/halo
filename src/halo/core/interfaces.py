@@ -23,7 +23,11 @@ class Frame:
 
 @dataclass(frozen=True)
 class Detection:
-    """The box around a detected person, in pixels of the frame from its top left corner."""
+    """The box around a detected person, in relative positions.
+
+    0, 0 is the top left corner of the picture and 1, 1 the bottom right one, so the values do not
+    depend on the resolution.
+    """
 
     left: float
     top: float

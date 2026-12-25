@@ -37,7 +37,7 @@ def test_fake_input_delivers_its_frames_and_then_ends() -> None:
 
 
 def test_fake_detector_returns_its_detections_for_every_frame() -> None:
-    person = Detection(left=1, top=0, right=3, bottom=4, confidence=0.9)
+    person = Detection(left=0.2, top=0.1, right=0.4, bottom=0.9, confidence=0.9)
     detector = FakePersonDetector([person])
     assert detector.detect(make_frame(1.0)) == [person]
     assert detector.detect(make_frame(2.0)) == [person]
