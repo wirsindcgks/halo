@@ -42,19 +42,32 @@ Mean / largest error in meters, both moving heads, 240 places:
 - **Direction:** for targets at about the same height, the direction of the beam is `M * (x, y, 1)`, with a
   3 x 3 matrix `M` that is fitted to all points. How the moving head hangs does not matter.
 - **Zoom:** the distance to the target follows from the same model, so `tan(zoom / 2) * |M * (x, y, 1)|` is a
-  linear function of the position, fitted to all points.
+  linear function of the position, fitted to all points. The same zoom at all points is used everywhere.
 - **Correction:** a thin-plate spline adds what is left at the points, to the direction and to the zoom.
 - **Pan and tilt:** a direction belongs to several pairs of pan and tilt. The tilt gets the sign it has at the
-  points, and the pan stays within half a turn of the middle of their pan values. When the points have both
-  signs, the tilt may change its sign and the pan stays within a quarter turn.
+  points; when they have both signs, it may change. Of the pairs in the range of the device, a new target gets
+  the pan nearest to the middle of the pan values of the points. While the wash follows a person, it gets the
+  pan nearest to the last one, so that a lit wash turns back only at the end of its range.
+
+At a point, a new target gets the stored values. Only a point straight below the moving head (tilt 0) can get
+another pan, which is the same light. While following, the pan can be a full turn away, also the same light.
 
 The old spline for pan, tilt and zoom is still used when the points do not fit the model:
 
 - the matrix is not clear, for example because all points but one are on one line,
-- a point is more than 10° beside the model, or behind the moving head,
+- different positions have nearly the same direction,
+- a point is more than 10° beside the model,
 - the pan values are too far apart to choose pan and tilt as described.
 
 The operator does not notice which of the two is used.
+
+## Limits
+
+- A moving head far away, such as 15 m in front of the stage, sees all points in nearly the same direction. With
+  only 4 points, aimed with 1° error, it can miss by up to 2 m, more than with the spline. With 6 points, the
+  largest error is about 0.9 m, the same as with the spline.
+- A person who walks straight below a moving head makes the pan turn quickly, unless the points have both signs
+  of the tilt.
 
 ## Simulated stage
 

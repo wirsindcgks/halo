@@ -1,11 +1,12 @@
 """Calculates pan, tilt and zoom for a position in the picture from the calibration points."""
 
+import math
 from collections.abc import Sequence
 
 import numpy as np
 from numpy.typing import NDArray
 
-from halo.core.devices import CalibrationPoint, MovingHead
+from halo.core.devices import CalibrationPoint, MovingHead, Range
 
 MIN_POINTS = 4
 MIN_DISTANCE = 0.005
@@ -45,16 +46,27 @@ class Interpolator:
             raise CalibrationError("on_line", "all points are on one line")
 
         values = np.array([(p.pan, p.tilt, p.zoom) for p in points])
+        self._ranges = np.array([head.pan_range, head.tilt_range, head.zoom_range])
+        self._perspective: _Perspective | None = None
         try:
-            self._values = _Perspective(places, values)
+            self._perspective = _Perspective(places, values, head)
         except _NoPerspective:
-            self._values = _Spline(places, values)
-        ranges = np.array([head.pan_range, head.tilt_range, head.zoom_range])
-        self._low, self._high = ranges.T
+            self._spline = _Spline(places, values)
 
-    def __call__(self, x: float, y: float) -> tuple[float, float, float]:
-        """Return pan, tilt and zoom, within the ranges of the device."""
-        pan, tilt, zoom = np.clip(self._values(x, y), self._low, self._high).tolist()
+    def __call__(
+        self, x: float, y: float, last: tuple[float, float, float] | None = None
+    ) -> tuple[float, float, float]:
+        """Return pan, tilt and zoom, within the ranges of the device.
+
+        `last` is the result for the position before, when the light is following: several pairs of
+        pan and tilt are the same direction, and the nearest one is chosen. Without it, the pair is
+        the one of the calibration points.
+        """
+        if self._perspective is None:
+            values = self._spline(x, y)
+        else:
+            values = self._perspective(x, y, None if last is None else last[0])
+        pan, tilt, zoom = np.clip(values, *self._ranges.T).tolist()
         return pan, tilt, zoom
 
 
@@ -88,26 +100,29 @@ class _Perspective:
     spline corrects what is left at the points, such as the distortion of the lens.
     """
 
-    def __init__(self, places: _Array, values: _Array) -> None:
+    def __init__(self, places: _Array, values: _Array, head: MovingHead) -> None:
         pans, tilts, zooms = values.T
-        self._middle = (pans.min() + pans.max()) / 2
-        """Of the pan values. The pan stays around it, so that it never makes a full turn."""
+        self._pan_range, self._tilt_range = head.pan_range, head.tilt_range
+        self._middle = float(pans.min() + pans.max()) / 2
+        """Of the pan values of the points."""
         self._sign = 0 if tilts.min() < 0 < tilts.max() else -1 if tilts.min() < 0 else 1
         """Of the tilt at the points, 0 for both."""
         directions = _directions(pans, tilts)
         for direction, pan, tilt in zip(directions, pans, tilts, strict=True):
-            same_pan, same_tilt = self._pan_and_tilt(direction)
+            same_pan, same_tilt = self._pan_and_tilt(direction, self._middle)
             # With tilt 0, every pan is the same direction.
             if not np.isclose(same_tilt, tilt) or (tilt != 0 and not np.isclose(same_pan, pan)):
                 raise _NoPerspective("one turn of the pan does not have all points")
 
-        # Around 0 and with a size of about 1, the equations are easier to solve exactly.
+        # Around 0 and with a size of about 1, also for a flat view of the stage, the matrix is
+        # as clear as it can be.
         self._center = places.mean(axis=0)
-        self._scale = 1 / places.std()
+        self._scale = 1 / places.std(axis=0)
         positions = np.array([self._position(x, y) for x, y in places])
         self._matrix = _fit_directions(positions, directions)
-        ways = positions @ self._matrix.T
-        lengths = np.linalg.norm(ways, axis=1)
+        lengths = np.linalg.norm(positions @ self._matrix.T, axis=1)
+        self._zoom = float(zooms[0]) if np.ptp(zooms) == 0 else None
+        """The zoom at all points, when the operator does not change it."""
         # The zoom that lights a fixed width: its tangent times the length is linear as well.
         self._width: _Array = np.linalg.lstsq(
             positions, np.tan(np.radians(zooms / 2)) * lengths, rcond=None
@@ -119,9 +134,10 @@ class _Perspective:
             raise _NoPerspective("a point is far beside the model")
         self._correction = _Spline(places, np.column_stack([directions, zooms]) - found)
 
-    def __call__(self, x: float, y: float) -> _Array:
+    def __call__(self, x: float, y: float, last_pan: float | None) -> _Array:
         result = self._direction_and_zoom(x, y)
-        return np.array([*self._pan_and_tilt(result[:3]), result[3]])
+        near = self._middle if last_pan is None else last_pan
+        return np.array([*self._pan_and_tilt(result[:3], near), result[3]])
 
     def _position(self, x: float, y: float) -> _Array:
         return np.array([*((x, y) - self._center) * self._scale, 1.0])
@@ -130,21 +146,39 @@ class _Perspective:
         position = self._position(x, y)
         way = self._matrix @ position
         length = np.linalg.norm(way)
-        zoom = 2 * np.degrees(np.arctan(self._width @ position / length))
+        zoom = self._zoom
+        if zoom is None:
+            zoom = 2 * np.degrees(np.arctan(self._width @ position / length))
         result = np.array([*way / length, zoom])
         return result if self._correction is None else result + self._correction(x, y)
 
-    def _pan_and_tilt(self, direction: _Array) -> tuple[float, float]:
-        """Of all pairs for this direction, the one on the side of the points."""
+    def _pan_and_tilt(self, direction: _Array, near: float) -> tuple[float, float]:
+        """Of all pairs for this direction, the one with the nearest pan the device can reach.
+
+        The tilt keeps the sign it has at the points. With both signs there, half a turn of the pan
+        and the other sign is a choice as well.
+        """
         x, y, z = direction.tolist()
-        pan, tilt = np.degrees(np.arctan2(x, y)), np.degrees(np.arctan2(np.hypot(x, y), z))
+        pan, tilt = math.degrees(math.atan2(x, y)), math.degrees(math.atan2(math.hypot(x, y), z))
         if self._sign < 0:
             pan, tilt = pan + 180, -tilt
         turn = 360 if self._sign else 180
-        turns = round((self._middle - pan) / turn)
-        if turn == 180 and turns % 2:
-            tilt = -tilt
-        return float(pan + turns * turn), float(tilt)
+        nearest = round((near - pan) / turn)
+        pairs = [
+            (pan + n * turn, -tilt if n % 2 and self._sign == 0 else tilt)
+            for n in range(nearest - 3, nearest + 4)
+        ]
+        reachable = [
+            pair
+            for pair in pairs
+            if _is_within(pair[0], self._pan_range) and _is_within(pair[1], self._tilt_range)
+        ]
+        return min(reachable or pairs, key=lambda pair: abs(pair[0] - near))
+
+
+def _is_within(value: float, limits: Range) -> bool:
+    """Rounding must not put a point at the end of the range outside."""
+    return limits[0] - 1e-6 <= value <= limits[1] + 1e-6
 
 
 def _directions(pans: _Array, tilts: _Array) -> _Array:
@@ -155,30 +189,19 @@ def _directions(pans: _Array, tilts: _Array) -> _Array:
 
 def _fit_directions(positions: _Array, directions: _Array) -> _Array:
     """The matrix that turns the positions into ways along the directions."""
-    # The cross product of both is 0. It grows with the length of the way, which is only known
-    # after a first solution, so repeat with weights that make up for it.
+    # The cross product of both is 0, which gives linear equations for the matrix.
     crosses = np.array(
         [((0, -z, y), (z, 0, -x), (-y, x, 0)) for x, y, z in directions.tolist()], dtype=float
     )
     equations = crosses[:, :, :, None] * positions[:, None, None, :]
-    weights: _Array = np.ones(len(positions))
-    matrix: _Array = np.eye(3)
-    for _ in range(5):
-        system: _Array = (equations * weights[:, None, None, None]).reshape(-1, 9)
-        _, sizes, rows = np.linalg.svd(system)
-        if sizes[7] < MIN_CLEARNESS * sizes[0]:
-            raise _NoPerspective("several matrices fit the points")
-        matrix = rows[8].reshape(3, 3)
-        ways: _Array = positions @ matrix.T
-        along: _Array = np.sum(ways * directions, axis=1)
-        if along.sum() < 0:
-            matrix, along = -matrix, -along
-        if along.min() <= 0:
-            raise _NoPerspective("a point is behind the moving head")
-        weights = along.mean() / np.linalg.norm(ways, axis=1)
+    _, sizes, rows = np.linalg.svd(equations.reshape(-1, 9))
+    if sizes[7] < MIN_CLEARNESS * sizes[0]:
+        raise _NoPerspective("several matrices fit the points")
+    matrix = rows[8].reshape(3, 3)
     if np.linalg.cond(matrix) > MAX_CONDITION:
         raise _NoPerspective("different positions have the same direction")
-    return matrix
+    # The equations leave the sign open: the ways must lead towards the targets.
+    return matrix if np.sum(positions @ matrix.T * directions) > 0 else -matrix
 
 
 def _distances(a: _Array, b: _Array) -> _Array:

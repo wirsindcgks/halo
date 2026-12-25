@@ -29,8 +29,8 @@ position in the picture.
 
 Halo calculates the perspective of the stage from the points, and at each point the wash does exactly what
 you have set. So aim carefully rather than often: more points only help when the wash misses somewhere. Set
-another point right there then. Aim at all points at the same height above the stage, and do not turn the
-moving head over between them: keep its pan values within half a turn if you can.
+another point right there then. Aim at all points at the same height above the stage. For a moving head far
+away from the stage, 4 points are not enough.
 
 To change the area later, drag its corners, click an edge to add a corner, or draw it anew. The old area
 stays valid until the new one is closed.
