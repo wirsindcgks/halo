@@ -1,9 +1,11 @@
+import time
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from fakes import returning
-from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from halo.config.model import Config
 from halo.config.store import ConfigStore
@@ -11,7 +13,7 @@ from halo.core.settings import SourceKind, VideoSource
 from halo.ui.i18n import Translator
 from halo.ui.main_window import MainWindow
 
-CAMERA = Config(video=VideoSource(SourceKind.RTSP, "rtsp://camera/1"))
+CAMERA = Config(video=VideoSource(SourceKind.FILE, "missing.avi"))
 
 MakeWindow = Callable[[], MainWindow]
 
@@ -37,9 +39,20 @@ def test_window_shows_texts_in_its_language(
 ) -> None:
     window = MainWindow(Translator(language), ConfigStore(tmp_path))
     assert window.windowTitle() == "Halo Light"
-    label = window.centralWidget()
-    assert isinstance(label, QLabel)
-    assert label.text() == text
+    assert window.video.message == text
+
+
+def test_missing_camera_shows_a_message_with_its_address(make_window: MakeWindow) -> None:
+    window = make_window()
+    missing = VideoSource(SourceKind.FILE, "missing.mp4")
+    window.change_config(Config(video=missing))
+    end = time.monotonic() + 5
+    while "No picture from missing.mp4" not in window.video.message:
+        assert time.monotonic() < end
+        QTest.qWait(10)
+    window.change_config(Config())
+    window.refresh()
+    assert window.video.message == "No camera selected"
 
 
 def test_normal_start_shows_no_notice(make_window: MakeWindow) -> None:
