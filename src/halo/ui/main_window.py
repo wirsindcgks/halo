@@ -15,7 +15,7 @@ from halo.config.schema import ConfigError
 from halo.config.store import BrokenFileError, ConfigStore
 from halo.core.devices import MovingHead
 from halo.core.engine import ControlLoop, Engine
-from halo.core.interfaces import Detection, Frame, LightOutput, PersonDetector
+from halo.core.interfaces import Detection, Frame, LightOutput, Person, PersonDetector
 from halo.core.settings import AdvancedSettings, SourceKind, VideoSource
 from halo.detection.worker import DetectionWorker, WorkerState
 from halo.detection.yolo import YoloDetector
@@ -23,6 +23,7 @@ from halo.inputs.opencv import OpenCvInput
 from halo.inputs.reader import FrameReader, ReaderState
 from halo.outputs.osc import OscOutput
 from halo.outputs.profile import OscProfile, load_profiles
+from halo.tracking.tracker import Tracker
 from halo.ui.calibration_window import CalibrationWindow
 from halo.ui.heads_dialog import HeadsDialog
 from halo.ui.i18n import Translator
@@ -89,7 +90,8 @@ class MainWindow(QMainWindow):
         self._control = ControlLoop(self.engine.update)
         self._closing = False
         self._make_detector = make_detector
-        self._detected: tuple[float, list[Detection]] = (0.0, [])
+        self._detected: tuple[float, list[Person]] = (0.0, [])
+        self._tracker = Tracker()
         self._advanced: AdvancedSettings = self.config.advanced
         self._worker = DetectionWorker(self._load_detector, self._take_persons)
         self._calibration: CalibrationWindow | None = None
@@ -189,14 +191,17 @@ class MainWindow(QMainWindow):
         self._reader = None if no_camera else FrameReader(lambda: OpenCvInput(source))
         self._worker.set_reader(self._reader)
         self._detected = (0.0, [])
+        self._tracker = Tracker()
 
     def _load_detector(self) -> PersonDetector:
         """Runs in the thread of the worker."""
         return self._make_detector(self._advanced, self._store.model_directory)
 
-    def _take_persons(self, frame: Frame, persons: list[Detection]) -> None:
+    def _take_persons(self, frame: Frame, found: list[Detection]) -> None:
         """Runs in the thread of the worker."""
+        persons = self._tracker.update(found, frame.timestamp)
         self._detected = (frame.timestamp, persons)
+        self.engine.see(persons, frame.timestamp)
 
     @property
     def detection_message(self) -> str:

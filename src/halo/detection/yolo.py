@@ -17,7 +17,8 @@ from halo.core.settings import AdvancedSettings, ModelSize
 
 MODEL_URL = "https://github.com/ultralytics/assets/releases/download/v8.4.0/"
 DOWNLOAD_TIMEOUT = 20
-MIN_CONFIDENCE = 0.25
+MIN_CONFIDENCE = 0.1
+"""Low, because the tracker also uses unsure detections to keep a person."""
 PERSON_CLASS = 0
 
 # Read when Ultralytics is imported: no usage statistics, no installing of packages, no access to

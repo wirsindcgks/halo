@@ -43,6 +43,23 @@ class Detection:
 
 
 @dataclass(frozen=True)
+class Person:
+    """A detected person who keeps the same number across frames."""
+
+    id: int
+    box: Detection
+
+    @property
+    def x(self) -> float:
+        """The target is the centre of the box, not the feet: people may stand behind a lectern."""
+        return (self.box.left + self.box.right) / 2
+
+    @property
+    def y(self) -> float:
+        return (self.box.top + self.box.bottom) / 2
+
+
+@dataclass(frozen=True)
 class LightValues:
     """What one moving head should do. The output module converts the units for its target."""
 

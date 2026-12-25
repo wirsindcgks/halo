@@ -8,9 +8,9 @@ from dataclasses import dataclass
 
 from halo.core.area import contains
 from halo.core.calibration import CalibrationError, Interpolator
-from halo.core.control import HeadControl
+from halo.core.control import Aim, HeadControl
 from halo.core.devices import MovingHead
-from halo.core.interfaces import LightOutput
+from halo.core.interfaces import LightOutput, Person
 from halo.core.settings import WashSettings
 
 UPDATES_PER_SECOND = 40
@@ -26,6 +26,8 @@ class HeadStatus:
     active: bool
     position: tuple[float, float] | None
     """The current target in the picture."""
+    person: int | None
+    """The person the wash follows."""
     problem: str
     """Why the moving head cannot be used: the key of a `CalibrationError`, or empty."""
 
@@ -34,6 +36,7 @@ class _Head:
     def __init__(self, head: MovingHead, output: LightOutput) -> None:
         self.control = HeadControl(head.name, output, head.settings)
         self.position: tuple[float, float] | None = None
+        self.person: int | None = None
         self.configure(head)
 
     def configure(self, head: MovingHead) -> None:
@@ -46,6 +49,12 @@ class _Head:
         except CalibrationError as error:
             self.problem = error.key
 
+    def aim_at(self, x: float, y: float) -> Aim | None:
+        """Pan, tilt and zoom for this position, or `None` when it is not allowed."""
+        if self.interpolator is None or not contains(self.head.area, x, y):
+            return None
+        return self.interpolator(x, y)
+
 
 class Engine:
     """All methods may be called from any thread and return at once."""
@@ -53,6 +62,7 @@ class Engine:
     def __init__(self, output: LightOutput) -> None:
         self._output = output
         self._heads: dict[str, _Head] = {}
+        self._persons: dict[int, Person] = {}
         self._lock = threading.RLock()
 
     def set_heads(self, heads: Iterable[MovingHead]) -> None:
@@ -81,6 +91,7 @@ class Engine:
                 released=control.is_released,
                 active=active,
                 position=entry.position if active else None,
+                person=entry.person if active else None,
                 problem=entry.problem,
             )
 
@@ -115,15 +126,44 @@ class Engine:
     def go_to(self, name: str, x: float, y: float) -> bool:
         """Light this position in the picture. `False` when it is not allowed."""
         with self._lock:
+            return self._start(self._heads[name], x, y, person=None)
+
+    def follow(self, name: str, person_id: int) -> bool:
+        """Light this person and follow them. `False` when that is not possible."""
+        with self._lock:
             entry = self._heads[name]
-            if entry.interpolator is None or not contains(entry.head.area, x, y):
+            person = self._persons.get(person_id)
+            if person is None:
                 return False
-            entry.position = (x, y)
-            entry.control.go_to(entry.interpolator(x, y))
-            return entry.control.is_engaged
+            if entry.control.is_active and entry.person == person_id:
+                return True
+            return self._start(entry, person.x, person.y, person_id)
+
+    def see(self, persons: Iterable[Person], timestamp: float) -> None:
+        """Take over the persons found in the frame with this time stamp."""
+        with self._lock:
+            self._persons = {person.id: person for person in persons}
+            for entry in self._heads.values():
+                person = self._persons.get(entry.person or 0)
+                if person is None or not entry.control.is_active:
+                    continue
+                aim = entry.aim_at(person.x, person.y)
+                if aim is not None:
+                    entry.position = (person.x, person.y)
+                    entry.control.track(aim)
+
+    def _start(self, entry: _Head, x: float, y: float, person: int | None) -> bool:
+        aim = entry.aim_at(x, y)
+        if aim is None or not entry.control.is_engaged:
+            return False
+        entry.position = (x, y)
+        entry.person = person
+        entry.control.go_to(aim)
+        return True
 
     def switch_off(self, name: str) -> None:
         with self._lock:
+            self._heads[name].person = None
             self._heads[name].control.switch_off()
 
     def update(self, now: float) -> None:

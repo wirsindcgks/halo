@@ -86,6 +86,14 @@ class HeadControl:
         else:
             self._start_waiting(aim)
 
+    def track(self, aim: Aim) -> None:
+        """The current target has moved. Follow it without fading."""
+        if self._phase is _Phase.FADING_OUT:
+            if self._then is _Then.MOVE:
+                self._next_aim = aim
+        elif self.is_active:
+            self._aim = aim
+
     def switch_off(self) -> None:
         if self._engaged and self.is_active:
             self._fade_out(_Then.IDLE)
