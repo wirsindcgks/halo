@@ -1,0 +1,297 @@
+# Configuration of Halo for the simulated stage, see docs/simulation.md. The calibration points are
+# calculated by `python -m halo.tools.stage --write-config`. Halo writes every change into the
+# opened file, so work on a copy.
+video:
+  kind: rtsp
+  address: rtsp://127.0.0.1:8554/stage
+  repeat: true
+heads:
+- name: W1
+  pan_range:
+  - -270.0
+  - 270.0
+  tilt_range:
+  - -110.0
+  - 110.0
+  zoom_range:
+  - 6.0
+  - 50.0
+  invert_pan: false
+  invert_tilt: false
+  profile: Lightkey
+  addresses:
+    pan: /fixture/W1/overrides/panAngle
+    tilt: /fixture/W1/overrides/tiltAngle
+    zoom: /fixture/W1/overrides/zoomAngle
+    dimmer: /fixture/W1/overrides/dimmer
+    release: /fixture/W1/overrides/clear
+  points:
+  - x: 0.0794
+    y: 0.6961
+    pan: -63.4349
+    tilt: 30.9194
+    zoom: 16.5608
+  - x: 0.2196
+    y: 0.6961
+    pan: -33.6901
+    tilt: 17.8446
+    zoom: 18.346
+  - x: 0.3598
+    y: 0.6961
+    pan: 33.6901
+    tilt: 17.8446
+    zoom: 18.346
+  - x: 0.5
+    y: 0.6961
+    pan: 63.4349
+    tilt: 30.9194
+    zoom: 16.5608
+  - x: 0.6402
+    y: 0.6961
+    pan: 73.3008
+    tilt: 42.9894
+    zoom: 14.1474
+  - x: 0.7804
+    y: 0.6961
+    pan: 77.9052
+    tilt: 51.966
+    zoom: 11.934
+  - x: 0.9206
+    y: 0.6961
+    pan: 80.5377
+    tilt: 58.4602
+    zoom: 10.1421
+  - x: 0.1675
+    y: 0.4634
+    pan: -36.8699
+    tilt: 41.7603
+    zoom: 14.4241
+  - x: 0.2783
+    y: 0.4634
+    pan: -14.0362
+    tilt: 36.3631
+    zoom: 15.558
+  - x: 0.3892
+    y: 0.4634
+    pan: 14.0362
+    tilt: 36.3631
+    zoom: 15.558
+  - x: 0.5
+    y: 0.4634
+    pan: 36.8699
+    tilt: 41.7603
+    zoom: 14.4241
+  - x: 0.6108
+    y: 0.4634
+    pan: 51.3402
+    tilt: 48.8279
+    zoom: 12.7447
+  - x: 0.7217
+    y: 0.4634
+    pan: 60.2551
+    tilt: 55.2164
+    zoom: 11.0555
+  - x: 0.8325
+    y: 0.4634
+    pan: 66.0375
+    tilt: 60.3777
+    zoom: 9.5862
+  - x: 0.2251
+    y: 0.3113
+    pan: -24.7751
+    tilt: 51.966
+    zoom: 11.934
+  - x: 0.3167
+    y: 0.3113
+    pan: -8.7462
+    tilt: 49.5849
+    zoom: 12.5527
+  - x: 0.4084
+    y: 0.3113
+    pan: 8.7462
+    tilt: 49.5849
+    zoom: 12.5527
+  - x: 0.5
+    y: 0.3113
+    pan: 24.7751
+    tilt: 51.966
+    zoom: 11.934
+  - x: 0.5916
+    y: 0.3113
+    pan: 37.5686
+    tilt: 55.6718
+    zoom: 10.9294
+  - x: 0.6833
+    y: 0.3113
+    pan: 47.1211
+    tilt: 59.6197
+    zoom: 9.8073
+  - x: 0.7749
+    y: 0.3113
+    pan: 54.1623
+    tilt: 63.2326
+    zoom: 8.7381
+  area:
+  - - 0.2251
+    - 0.3113
+  - - 0.7749
+    - 0.3113
+  - - 0.9206
+    - 0.6961
+  - - 0.0794
+    - 0.6961
+  settings:
+    wait_time: 2.0
+    max_brightness: 1.0
+    fade_in: 1.0
+    fade_out: 1.0
+    move_lit: false
+  card: null
+- name: W2
+  pan_range:
+  - -270.0
+  - 270.0
+  tilt_range:
+  - -110.0
+  - 110.0
+  zoom_range:
+  - 6.0
+  - 50.0
+  invert_pan: false
+  invert_tilt: false
+  profile: Lightkey
+  addresses:
+    pan: /fixture/W2/overrides/panAngle
+    tilt: /fixture/W2/overrides/tiltAngle
+    zoom: /fixture/W2/overrides/zoomAngle
+    dimmer: /fixture/W2/overrides/dimmer
+    release: /fixture/W2/overrides/clear
+  points:
+  - x: 0.0794
+    y: 0.6961
+    pan: -80.5377
+    tilt: 58.4602
+    zoom: 10.1421
+  - x: 0.2196
+    y: 0.6961
+    pan: -77.9052
+    tilt: 51.966
+    zoom: 11.934
+  - x: 0.3598
+    y: 0.6961
+    pan: -73.3008
+    tilt: 42.9894
+    zoom: 14.1474
+  - x: 0.5
+    y: 0.6961
+    pan: -63.4349
+    tilt: 30.9194
+    zoom: 16.5608
+  - x: 0.6402
+    y: 0.6961
+    pan: -33.6901
+    tilt: 17.8446
+    zoom: 18.346
+  - x: 0.7804
+    y: 0.6961
+    pan: 33.6901
+    tilt: 17.8446
+    zoom: 18.346
+  - x: 0.9206
+    y: 0.6961
+    pan: 63.4349
+    tilt: 30.9194
+    zoom: 16.5608
+  - x: 0.1675
+    y: 0.4634
+    pan: -66.0375
+    tilt: 60.3777
+    zoom: 9.5862
+  - x: 0.2783
+    y: 0.4634
+    pan: -60.2551
+    tilt: 55.2164
+    zoom: 11.0555
+  - x: 0.3892
+    y: 0.4634
+    pan: -51.3402
+    tilt: 48.8279
+    zoom: 12.7447
+  - x: 0.5
+    y: 0.4634
+    pan: -36.8699
+    tilt: 41.7603
+    zoom: 14.4241
+  - x: 0.6108
+    y: 0.4634
+    pan: -14.0362
+    tilt: 36.3631
+    zoom: 15.558
+  - x: 0.7217
+    y: 0.4634
+    pan: 14.0362
+    tilt: 36.3631
+    zoom: 15.558
+  - x: 0.8325
+    y: 0.4634
+    pan: 36.8699
+    tilt: 41.7603
+    zoom: 14.4241
+  - x: 0.2251
+    y: 0.3113
+    pan: -54.1623
+    tilt: 63.2326
+    zoom: 8.7381
+  - x: 0.3167
+    y: 0.3113
+    pan: -47.1211
+    tilt: 59.6197
+    zoom: 9.8073
+  - x: 0.4084
+    y: 0.3113
+    pan: -37.5686
+    tilt: 55.6718
+    zoom: 10.9294
+  - x: 0.5
+    y: 0.3113
+    pan: -24.7751
+    tilt: 51.966
+    zoom: 11.934
+  - x: 0.5916
+    y: 0.3113
+    pan: -8.7462
+    tilt: 49.5849
+    zoom: 12.5527
+  - x: 0.6833
+    y: 0.3113
+    pan: 8.7462
+    tilt: 49.5849
+    zoom: 12.5527
+  - x: 0.7749
+    y: 0.3113
+    pan: 24.7751
+    tilt: 51.966
+    zoom: 11.934
+  area:
+  - - 0.2251
+    - 0.3113
+  - - 0.7749
+    - 0.3113
+  - - 0.9206
+    - 0.6961
+  - - 0.0794
+    - 0.6961
+  settings:
+    wait_time: 2.0
+    max_brightness: 1.0
+    fade_in: 1.0
+    fade_out: 1.0
+    move_lit: false
+  card: null
+advanced:
+  model: nano
+  resolution: 1280
+  acceleration: auto
+  smoothing: 0.5
+  loss_time: 1.0
+  min_rate: 12.0
