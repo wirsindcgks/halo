@@ -86,5 +86,9 @@ class LightOutput(ABC):
         """Send the values for the moving head with this name, without waiting for an answer."""
 
     @abstractmethod
+    def release(self, device: str) -> None:
+        """Give the moving head back to the lighting software, if it offers a way to do that."""
+
+    @abstractmethod
     def close(self) -> None:
         """Release the connection without sending anything."""

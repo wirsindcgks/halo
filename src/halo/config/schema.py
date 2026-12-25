@@ -3,12 +3,24 @@
 import math
 from dataclasses import MISSING, fields, is_dataclass
 from enum import Enum
+from pathlib import Path
 from types import UnionType
-from typing import Any, cast, get_args, get_origin, get_type_hints
+from typing import Any, TypeAliasType, cast, get_args, get_origin, get_type_hints
+
+import yaml
 
 
 class ConfigError(Exception):
     """The data cannot be used. The text names the place, for example `heads[1].name`."""
+
+
+def read_yaml(path: Path) -> object:
+    """Return the content of the file; an empty file is an empty dictionary."""
+    try:
+        data: object = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
+        raise ConfigError(str(error)) from error
+    return {} if data is None else data
 
 
 def to_data(value: object) -> object:
@@ -28,6 +40,8 @@ def from_data[T](cls: type[T], data: object) -> T:
 
 
 def _read(kind: Any, data: object, place: str) -> object:
+    if isinstance(kind, TypeAliasType):
+        kind = kind.__value__
     origin = get_origin(kind)
     if origin is UnionType:
         if data is None:
