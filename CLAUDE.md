@@ -7,7 +7,8 @@ pan, tilt, zoom and dimmer values and sends them via OSC to Lightkey or other li
 
 - Issue tracker: GitHub issues (https://github.com/wirsindcgks/halo/issues)
 - Merge mode: pull request
-- Pushing: only when the owner says so
+- Pushing: only when the owner says so; an approved merge includes the push, also of the
+  archived branch, without asking again
 - CI: GitHub Actions
 - Languages: Python
 
