@@ -12,11 +12,13 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QRadioButton,
     QSlider,
     QVBoxLayout,
     QWidget,
 )
 
+from halo.core.area import MIN_CORNERS, Area, add_corner
 from halo.core.calibration import CalibrationError, Interpolator
 from halo.core.devices import CalibrationPoint, MovingHead, Range
 from halo.core.interfaces import LightOutput, LightValues
@@ -53,9 +55,14 @@ class CalibrationWindow(QDialog):
         self.resize(1200, 720)
 
         self.view = HandleView()
-        self.view.clicked.connect(self._add_point)
+        self.view.clicked.connect(self._add)
         self.view.pressed.connect(self._select)
-        self.view.moved.connect(self._move_point)
+        self.view.moved.connect(self._move)
+
+        self.edit_points = QRadioButton(self._text("calibration.edit_points"))
+        self.edit_area = QRadioButton(self._text("calibration.edit_area"))
+        self.edit_points.setChecked(True)
+        self.edit_area.toggled.connect(self._change_mode)
 
         self.drive = QCheckBox(self._text("calibration.drive"))
         self.drive.toggled.connect(self._switch)
@@ -66,7 +73,7 @@ class CalibrationWindow(QDialog):
         self.take_button = QPushButton(self._text("calibration.take"))
         self.take_button.clicked.connect(self._take_over)
         self.delete_button = QPushButton(self._text("calibration.delete"))
-        self.delete_button.clicked.connect(self._delete_point)
+        self.delete_button.clicked.connect(self._delete)
         self.warning = QLabel()
         self.warning.setStyleSheet("color: #e08000; font-weight: bold")
         close = QPushButton(self._text("dialog.close"))
@@ -75,6 +82,8 @@ class CalibrationWindow(QDialog):
             button.setAutoDefault(False)
 
         side = QVBoxLayout()
+        side.addWidget(self.edit_points)
+        side.addWidget(self.edit_area)
         side.addWidget(self.drive)
         side.addLayout(values)
         side.addWidget(QLabel(self._text("calibration.keys")))
@@ -84,6 +93,7 @@ class CalibrationWindow(QDialog):
         side.addStretch()
         side.addWidget(QLabel(self._text("calibration.tip_points")))
         side.addWidget(QLabel(self._text("calibration.tip_aim")))
+        side.addWidget(QLabel(self._text("calibration.tip_area")))
         side.addWidget(close)
         panel = QWidget()
         panel.setFixedWidth(360)
@@ -160,55 +170,85 @@ class CalibrationWindow(QDialog):
         values = LightValues(self.pan.value(), self.tilt.value(), self.zoom.value(), dimmer)
         self._output.send(self._head.name, values)
 
-    def _add_point(self, x: float, y: float) -> None:
-        self._selected = len(self._head.points)
-        self._change((*self._head.points, self._point(x, y)))
+    def _change_mode(self) -> None:
+        self._selected = None
+        self._show()
+
+    def _add(self, x: float, y: float) -> None:
+        if self.edit_area.isChecked():
+            area = add_corner(self._head.area, x, y)
+            self._selected = area.index((x, y))
+            self._change(area=area)
+        else:
+            self._selected = len(self._head.points)
+            self._change(points=(*self._head.points, self._point(x, y)))
 
     def _select(self, index: int) -> None:
         self._selected = index
-        point = self._head.points[index]
-        self.pan.setValue(point.pan)
-        self.tilt.setValue(point.tilt)
-        self.zoom.setValue(point.zoom)
+        if not self.edit_area.isChecked():
+            point = self._head.points[index]
+            self.pan.setValue(point.pan)
+            self.tilt.setValue(point.tilt)
+            self.zoom.setValue(point.zoom)
         self._show()
 
-    def _move_point(self, index: int, x: float, y: float) -> None:
-        self._replace(index, replace(self._head.points[index], x=x, y=y))
+    def _move(self, index: int, x: float, y: float) -> None:
+        if self.edit_area.isChecked():
+            area = self._head.area
+            self._change(area=(*area[:index], (x, y), *area[index + 1 :]))
+        else:
+            self._replace_point(index, replace(self._head.points[index], x=x, y=y))
 
     def _take_over(self) -> None:
         if self._selected is not None:
             old = self._head.points[self._selected]
-            self._replace(self._selected, self._point(old.x, old.y))
+            self._replace_point(self._selected, self._point(old.x, old.y))
 
-    def _delete_point(self) -> None:
-        if self._selected is not None:
-            points = list(self._head.points)
-            del points[self._selected]
-            self._selected = None
-            self._change(tuple(points))
+    def _delete(self) -> None:
+        index, self._selected = self._selected, None
+        if index is None:
+            return
+        points, area = self._head.points, self._head.area
+        if self.edit_area.isChecked():
+            self._change(area=(*area[:index], *area[index + 1 :]))
+        else:
+            self._change(points=(*points[:index], *points[index + 1 :]))
 
     def _point(self, x: float, y: float) -> CalibrationPoint:
         return CalibrationPoint(x, y, self.pan.value(), self.tilt.value(), self.zoom.value())
 
-    def _replace(self, index: int, point: CalibrationPoint) -> None:
-        points = list(self._head.points)
-        points[index] = point
-        self._change(tuple(points))
+    def _replace_point(self, index: int, point: CalibrationPoint) -> None:
+        points = self._head.points
+        self._change(points=(*points[:index], point, *points[index + 1 :]))
 
-    def _change(self, points: tuple[CalibrationPoint, ...]) -> None:
-        self._head = replace(self._head, points=points)
+    def _change(
+        self, points: tuple[CalibrationPoint, ...] | None = None, area: Area | None = None
+    ) -> None:
+        self._head = replace(
+            self._head,
+            points=self._head.points if points is None else points,
+            area=self._head.area if area is None else area,
+        )
         self._show()
         self.changed.emit(self._head)
 
     def _show(self) -> None:
         points = self._head.points
-        labels = [f"P {p.pan:.1f}°  T {p.tilt:.1f}°  Z {p.zoom:.1f}°" for p in points]
-        self.view.show_handles([(p.x, p.y) for p in points], labels, self._selected)
-        self.take_button.setEnabled(self._selected is not None)
+        in_area_mode = self.edit_area.isChecked()
+        if in_area_mode:
+            self.view.show_handles(self._head.area, (), self._selected)
+        else:
+            labels = [f"P {p.pan:.1f}°  T {p.tilt:.1f}°  Z {p.zoom:.1f}°" for p in points]
+            self.view.show_handles([(p.x, p.y) for p in points], labels, self._selected)
+        self.view.show_area(self._head.area)
+        self.take_button.setEnabled(self._selected is not None and not in_area_mode)
         self.delete_button.setEnabled(self._selected is not None)
         self.warning.setText(self._problem())
 
     def _problem(self) -> str:
+        if self.edit_area.isChecked():
+            unfinished = 0 < len(self._head.area) < MIN_CORNERS
+            return self._text("calibration.area_unfinished") if unfinished else ""
         points = self._head.points
         pans = [p.pan for p in points]
         if pans and max(pans) - min(pans) > 360:

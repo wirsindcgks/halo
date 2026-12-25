@@ -53,3 +53,19 @@ def test_click_in_the_picture_is_reported(view: VideoView) -> None:
     QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=QPointF(100, 200).toPoint())
     QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=QPointF(100, 50).toPoint())
     assert clicks == [(0.25, 0.5)]
+
+
+def test_picture_outside_the_area_is_darkened_and_the_edge_is_light_grey(view: VideoView) -> None:
+    view.show_frame(Frame(np.full((100, 100, 3), 200, dtype=np.uint8), 1.0))
+    view.show_area(((0.25, 0.25), (0.75, 0.25), (0.75, 0.75), (0.25, 0.75)))
+    shot = view.grab().toImage()
+    size = shot.width()
+
+    def level(x: float, y: float) -> int:
+        return shot.pixelColor(round(x * size), round(y * size)).red()
+
+    assert level(0.5, 0.5) == 200
+    assert 100 < level(0.1, 0.5) < 180
+    assert max(level(0.25 + d / size, 0.5) for d in (-1, 0, 1)) > 205
+    view.show_area(((0.25, 0.25), (0.75, 0.25)))
+    assert view.grab().toImage().pixelColor(5, 5).red() == 200

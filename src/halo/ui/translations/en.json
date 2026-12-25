@@ -74,5 +74,9 @@
   "calibration.pan_apart": "The pan values of the points are more than 360° apart. The wash would take the long way round. Aim at all points within one connected pan range.",
   "calibration.error.too_few": "At least 4 points are needed.",
   "calibration.error.too_close": "Two points are on top of each other. Move or delete one of them.",
-  "calibration.error.on_line": "All points are on one line. Set points in the whole area."
+  "calibration.error.on_line": "All points are on one line. Set points in the whole area.",
+  "calibration.edit_points": "Edit the calibration points",
+  "calibration.edit_area": "Edit the allowed area",
+  "calibration.tip_area": "The wash only goes to positions in the allowed area. Click to set a corner, drag to move it. Without an area, the whole picture is allowed.",
+  "calibration.area_unfinished": "The area needs at least 3 corners. Until then, the whole picture is allowed."
 }
