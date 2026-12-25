@@ -11,7 +11,7 @@ from operation import A, Make, Operator
 from PySide6.QtTest import QTest
 
 from halo.core.interfaces import Detection
-from halo.core.settings import AdvancedSettings, SourceKind, VideoSource
+from halo.core.settings import Acceleration, AdvancedSettings, SourceKind, VideoSource
 
 LEFT = Detection(0.2, 0.1, 0.4, 0.9, 0.9)
 RIGHT = Detection(0.6, 0.1, 0.8, 0.9, 0.8)
@@ -113,3 +113,29 @@ def test_rate_is_visible_without_a_camera(make: Make) -> None:
     operator.refresh()
     assert operator.window.detection_status.isVisible()
     assert "0" in operator.window.detection_status.text()
+
+
+def test_hardware_and_fallback_to_the_cpu_are_shown(make: Make, video: VideoSource) -> None:
+    operator = make(A)
+    detector = FakePersonDetector([LEFT])
+    operator.detector = detector
+    play(operator, video)
+    operator.wait_for(lambda: "FAKE" in operator.window.detection_status.text())
+    assert operator.window.detection_message == ""
+    detector.fallback = "CUDA: out of memory"
+    operator.window.refresh()
+    assert "CUDA: out of memory" in operator.window.detection_message
+
+
+def test_other_hardware_loads_the_model_again(make: Make, video: VideoSource) -> None:
+    operator = make(A)
+    operator.detector = FakePersonDetector([])
+    play(operator, video)
+    operator.wait_for(lambda: "FAKE" in operator.window.detection_status.text())
+    other = FakePersonDetector([])
+    other.hardware = "OTHER"
+    operator.detector = other
+    config = operator.window.config
+    advanced = replace(config.advanced, acceleration=Acceleration.CPU)
+    operator.window.change_config(replace(config, advanced=advanced))
+    operator.wait_for(lambda: "OTHER" in operator.window.detection_status.text())

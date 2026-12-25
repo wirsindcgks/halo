@@ -128,9 +128,11 @@ class OperationView(QWidget):
                 card.off_clicked.connect(partial(self._switch_off, name))
         self.refresh()
 
-    def show_detection_rate(self, rate: int, is_slow: bool) -> None:
+    def show_detection_rate(self, rate: int, is_slow: bool, hardware: str) -> None:
         key = "detection.slow" if is_slow else "detection.rate"
         text = self._text(key, rate=rate)
+        if hardware:
+            text += f" ({hardware})"
         if text != self.detection_status.text():
             self.detection_status.setText(text)
             self.detection_status.setStyleSheet(

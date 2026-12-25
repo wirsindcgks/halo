@@ -116,6 +116,13 @@
   "advanced.model_small": "Small",
   "advanced.model_medium": "Medium (most reliable)",
   "advanced.resolution": "Resolution of the detection",
-  "advanced.note": "If the detection is too slow, choose a smaller model or a lower resolution. A new model is downloaded once. Changing the model or the resolution interrupts the detection for a few seconds.",
-  "advanced.reset": "Restore the start values"
+  "advanced.note": "If the detection is too slow, choose a smaller model or a lower resolution. A new model is downloaded once. Changing the model, the resolution or the hardware interrupts the detection for a few seconds, and for about half a minute the first time with OpenVINO.",
+  "advanced.reset": "Restore the start values",
+  "advanced.acceleration": "Hardware of the detection",
+  "advanced.acceleration_auto": "Automatic (best available)",
+  "advanced.acceleration_cpu": "CPU",
+  "advanced.acceleration_cuda": "NVIDIA graphics card (CUDA)",
+  "advanced.acceleration_mps": "Apple chip (MPS)",
+  "advanced.acceleration_openvino": "Intel (OpenVINO)",
+  "detection.fallback": "The person detection runs on the CPU, because the chosen hardware does not work. ({problem})"
 }

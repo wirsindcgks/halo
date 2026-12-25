@@ -1,12 +1,17 @@
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from halo.core.settings import AdvancedSettings, ModelSize
+from halo.core.settings import Acceleration, AdvancedSettings, ModelSize
 from halo.ui.advanced_dialog import AdvancedDialog
 from halo.ui.i18n import Translator
 
 CHANGED = AdvancedSettings(
-    model=ModelSize.SMALL, resolution=960, smoothing=0.7, loss_time=2.5, min_rate=15
+    model=ModelSize.SMALL,
+    resolution=960,
+    acceleration=Acceleration.CUDA,
+    smoothing=0.7,
+    loss_time=2.5,
+    min_rate=15,
 )
 
 

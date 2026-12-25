@@ -33,7 +33,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1
       # The commands below are the ones in CLAUDE.md and README.md.
-      - run: uv sync --locked
+      # With the optional OpenVINO, so that its test runs too.
+      - run: uv sync --locked --extra openvino
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run python -m pyright

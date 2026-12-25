@@ -53,6 +53,20 @@ class ModelSize(StrEnum):
     MEDIUM = "medium"
 
 
+class Acceleration(StrEnum):
+    """The hardware that runs the detection."""
+
+    AUTO = "auto"
+    """The best one this computer has."""
+    CPU = "cpu"
+    CUDA = "cuda"
+    """NVIDIA graphics card."""
+    MPS = "mps"
+    """Apple chip."""
+    OPENVINO = "openvino"
+    """Intel hardware. Also makes other processors faster."""
+
+
 @dataclass(frozen=True)
 class AdvancedSettings:
     """Settings that are not needed in everyday use."""
@@ -61,6 +75,7 @@ class AdvancedSettings:
     resolution: int = 640
     """Longest side of the picture the model gets, in pixels. Smaller is faster."""
 
+    acceleration: Acceleration = Acceleration.AUTO
     smoothing: float = 0.5
     """From 0 (a wash follows a person at once) to 1 (very calm, but slower)."""
 

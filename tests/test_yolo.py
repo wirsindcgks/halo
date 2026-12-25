@@ -1,21 +1,29 @@
+import importlib.util
 import os
-from dataclasses import astuple
+from dataclasses import astuple, replace
 from pathlib import Path
+from typing import Any
 from urllib.request import urlopen
 
 import numpy as np
 import pytest
 
 from halo.core.interfaces import DetectorError, Frame
-from halo.core.settings import AdvancedSettings, ModelSize
+from halo.core.settings import Acceleration, AdvancedSettings, ModelSize
 from halo.detection import yolo
 from halo.detection.yolo import YoloDetector, to_detections
 
-SMALL = AdvancedSettings(model=ModelSize.NANO, resolution=320)
+SMALL = AdvancedSettings(model=ModelSize.NANO, resolution=320, acceleration=Acceleration.CPU)
+PICTURE = Frame(np.zeros((180, 320, 3), dtype=np.uint8), 1.0)
 
 
 def refuse(*args: object, **options: object) -> None:
     raise OSError("no network")
+
+
+def save_untrained_model(directory: Path) -> None:
+    """It needs no download. It finds nothing, but runs all of the code."""
+    yolo.import_ultralytics().YOLO("yolo26n.yaml").save(str(directory / "yolo26n.pt"))
 
 
 def test_boxes_become_relative_detections() -> None:
@@ -55,11 +63,79 @@ def test_real_model_runs_without_network_and_without_usage_statistics(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(yolo, "urlopen", refuse)
-    library = yolo.import_ultralytics()
-    # Untrained, so that the test needs no download. It finds nothing, but runs all of the code.
-    library.YOLO("yolo26n.yaml").save(str(tmp_path / "yolo26n.pt"))
+    save_untrained_model(tmp_path)
     detector = YoloDetector(SMALL, tmp_path)
-    frame = Frame(np.zeros((180, 320, 3), dtype=np.uint8), 1.0)
-    assert detector.detect(frame) == []
+    assert detector.detect(PICTURE) == []
+    assert (detector.hardware, detector.fallback) == ("CPU", "")
+    library = yolo.import_ultralytics()
     assert not library.utils.events.events.enabled
     assert os.environ["YOLO_AUTOINSTALL"] == "false"
+
+
+@pytest.mark.parametrize(
+    ("available", "best"),
+    [
+        ({"cuda", "openvino"}, Acceleration.CUDA),
+        ({"mps", "openvino"}, Acceleration.MPS),
+        ({"openvino"}, Acceleration.OPENVINO),
+        (set[str](), Acceleration.CPU),
+    ],
+)
+def test_best_available_hardware_is_found(
+    monkeypatch: pytest.MonkeyPatch, available: set[str], best: Acceleration
+) -> None:
+    monkeypatch.setattr(yolo, "is_available", lambda wanted: str(wanted) in available)  # pyright: ignore
+    assert yolo.find_acceleration() is best
+
+
+def test_missing_hardware_falls_back_to_the_cpu(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(yolo, "is_available", lambda wanted: wanted is Acceleration.CPU)  # pyright: ignore
+    save_untrained_model(tmp_path)
+    detector = YoloDetector(replace(SMALL, acceleration=Acceleration.CUDA), tmp_path)
+    assert detector.detect(PICTURE) == []
+    assert detector.hardware == "CPU"
+    assert detector.fallback.startswith("CUDA")
+
+
+def test_hardware_that_fails_later_falls_back_to_the_cpu(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Broken:
+        def predict(self, *args: Any, **options: Any) -> Any:
+            if working:
+                return [None]
+            raise RuntimeError("out of memory")
+
+    def open_model(path: Path, acceleration: Acceleration) -> tuple[Any, str]:
+        return (
+            (Broken(), "cuda")
+            if acceleration is Acceleration.CUDA
+            else original(path, acceleration)
+        )
+
+    original = yolo.open_model
+    working = True
+    monkeypatch.setattr(yolo, "open_model", open_model)
+    save_untrained_model(tmp_path)
+    detector = YoloDetector(replace(SMALL, acceleration=Acceleration.CUDA), tmp_path)
+    assert (detector.hardware, detector.fallback) == ("CUDA", "")
+    working = False
+    assert detector.detect(PICTURE) == []
+    assert (detector.hardware, detector.fallback) == ("CPU", "CUDA: out of memory")
+
+
+@pytest.mark.skipif(importlib.util.find_spec("openvino") is None, reason="needs OpenVINO")
+def test_openvino_converts_the_model_once_and_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    save_untrained_model(tmp_path)
+    settings = replace(SMALL, acceleration=Acceleration.OPENVINO)
+    detector = YoloDetector(settings, tmp_path)
+    assert detector.fallback == ""
+    assert detector.hardware.startswith("OpenVINO")
+    assert detector.detect(PICTURE) == []
+    assert os.environ["OPENVINO_TELEMETRY_OPTOUT"] == "1"
+    (tmp_path / "yolo26n.pt").write_bytes(b"not read again")
+    assert YoloDetector(settings, tmp_path).fallback == ""

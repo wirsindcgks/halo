@@ -5,6 +5,8 @@ Ultralytics is under AGPL-3.0. No other module of Halo may depend on it.
 
 import os
 import tempfile
+from importlib import import_module
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 from urllib.request import urlopen
@@ -13,13 +15,19 @@ import numpy as np
 from numpy.typing import NDArray
 
 from halo.core.interfaces import Detection, DetectorError, Frame, PersonDetector
-from halo.core.settings import AdvancedSettings, ModelSize
+from halo.core.settings import Acceleration, AdvancedSettings, ModelSize
 
 MODEL_URL = "https://github.com/ultralytics/assets/releases/download/v8.4.0/"
 DOWNLOAD_TIMEOUT = 20
 MIN_CONFIDENCE = 0.1
 """Low, because the tracker also uses unsure detections to keep a person."""
 PERSON_CLASS = 0
+NAMES = {
+    Acceleration.CPU: "CPU",
+    Acceleration.CUDA: "CUDA",
+    Acceleration.MPS: "MPS",
+    Acceleration.OPENVINO: "OpenVINO",
+}
 
 # Read when Ultralytics is imported: no usage statistics, no installing of packages, no access to
 # the network, and no settings file in the folders of the user. Set here and not when the model is
@@ -27,27 +35,50 @@ PERSON_CLASS = 0
 os.environ["YOLO_OFFLINE"] = "true"
 os.environ["YOLO_AUTOINSTALL"] = "false"
 os.environ["YOLO_VERBOSE"] = "false"
+os.environ["OPENVINO_TELEMETRY_OPTOUT"] = "1"
 os.environ["YOLO_CONFIG_DIR"] = str(Path(tempfile.gettempdir()) / "halo")
 
 
 class YoloDetector(PersonDetector):
     """Creating it loads the model, which takes several seconds, and downloads it on first use.
-    Raises `DetectorError` when that fails."""
+    Raises `DetectorError` when that fails.
+
+    When the wanted hardware does not work, also later, the detection goes on with the CPU."""
 
     def __init__(self, settings: AdvancedSettings, directory: Path) -> None:
         """`directory` holds the models."""
-        path = find_model(settings.model, directory)
+        self._path = find_model(settings.model, directory)
         self._resolution = settings.resolution
+        wanted = settings.acceleration
+        self._acceleration = find_acceleration() if wanted is Acceleration.AUTO else wanted
         try:
-            self._model = import_ultralytics().YOLO(str(path))
-            # The first detection is slow, because it still prepares the model.
-            self._predict(np.zeros((64, 64, 3), dtype=np.uint8))
+            self._load()
         except Exception as error:  # Ultralytics and PyTorch raise errors of many kinds.
-            raise DetectorError(f"{path}: {error}") from error
+            self._fall_back(error)
 
     def detect(self, frame: Frame) -> list[Detection]:
-        boxes = self._predict(frame.image).boxes
-        return to_detections(boxes.xyxyn.cpu().numpy(), boxes.conf.cpu().numpy())
+        try:
+            result = self._predict(frame.image)
+        except Exception as error:
+            self._fall_back(error)
+            result = self._predict(frame.image)
+        return to_detections(result.boxes.xyxyn.cpu().numpy(), result.boxes.conf.cpu().numpy())
+
+    def _fall_back(self, error: Exception) -> None:
+        if self._acceleration is Acceleration.CPU:
+            raise DetectorError(f"{self._path}: {error}") from error
+        self.fallback = f"{NAMES[self._acceleration]}: {error}"
+        self._acceleration = Acceleration.CPU
+        try:
+            self._load()
+        except Exception as cpu_error:
+            raise DetectorError(f"{self._path}: {cpu_error}") from cpu_error
+
+    def _load(self) -> None:
+        self._model, self._device = open_model(self._path, self._acceleration)
+        self.hardware = NAMES[self._acceleration]
+        # The first detection is slow, because it still prepares the model.
+        self._predict(np.zeros((64, 64, 3), dtype=np.uint8))
 
     def _predict(self, image: NDArray[np.uint8]) -> Any:
         [result] = self._model.predict(
@@ -55,9 +86,48 @@ class YoloDetector(PersonDetector):
             classes=[PERSON_CLASS],
             conf=MIN_CONFIDENCE,
             imgsz=self._resolution,
+            device=self._device,
             verbose=False,
         )
         return result
+
+
+def find_acceleration() -> Acceleration:
+    """Return the best option this computer has."""
+    best = (Acceleration.CUDA, Acceleration.MPS, Acceleration.OPENVINO)
+    return next((option for option in best if is_available(option)), Acceleration.CPU)
+
+
+def is_available(acceleration: Acceleration) -> bool:
+    import_ultralytics()
+    torch: Any = import_module("torch")
+    match acceleration:
+        case Acceleration.CUDA:
+            return torch.cuda.is_available()
+        case Acceleration.MPS:
+            return torch.backends.mps.is_available()
+        case Acceleration.OPENVINO:
+            return find_spec("openvino") is not None
+        case Acceleration.CPU | Acceleration.AUTO:
+            return True
+
+
+def open_model(path: Path, acceleration: Acceleration) -> tuple[Any, str]:
+    """Return the model and the device Ultralytics has to run it on."""
+    if not is_available(acceleration):
+        raise DetectorError("not available on this computer")
+    library = import_ultralytics()
+    if acceleration is not Acceleration.OPENVINO:
+        return library.YOLO(str(path)), str(acceleration)
+    converted = path.with_name(f"{path.stem}_openvino_model")
+    if not (converted / "metadata.yaml").exists():  # It is written last.
+        library.YOLO(str(path)).export(format="openvino", dynamic=True, verbose=False)
+    core = import_module("openvino").Core()
+    names = [core.get_property(name, "FULL_DEVICE_NAME") for name in core.available_devices]
+    # Ultralytics calls the Intel graphics chip "xpu". OpenVINO also finds those of other makers,
+    # but is slower on them than on the CPU.
+    has_gpu = any("intel" in name.lower() and "gpu" in name.lower() for name in names)
+    return library.YOLO(str(converted), task="detect"), "xpu" if has_gpu else "cpu"
 
 
 def import_ultralytics() -> Any:
