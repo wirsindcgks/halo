@@ -10,9 +10,12 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QMainWindow, QMessageBox
 from halo.config.model import Config
 from halo.config.schema import ConfigError
 from halo.config.store import BrokenFileError, ConfigStore
+from halo.core.devices import MovingHead
 from halo.core.settings import SourceKind, VideoSource
 from halo.inputs.opencv import OpenCvInput
 from halo.inputs.reader import FrameReader, ReaderState
+from halo.outputs.profile import load_profiles
+from halo.ui.heads_dialog import HeadsDialog
 from halo.ui.i18n import Translator
 from halo.ui.source_dialog import SourceDialog
 from halo.ui.video_view import VideoView
@@ -40,9 +43,18 @@ class MainWindow(QMainWindow):
         menu = self.menuBar().addMenu(self._text("menu.camera"))
         self.source_action = menu.addAction(self._text("menu.source"), self._choose_source)
 
+        menu = self.menuBar().addMenu(self._text("menu.setup"))
+        self.heads_action = menu.addAction(self._text("menu.heads"), self._edit_heads)
+
+        notices: list[str] = []
         problem = store.open_last()
         if problem is not None:
-            self.show_notice(self._text("config.broken_at_start", problem=problem))
+            notices.append(self._text("config.broken_at_start", problem=problem))
+        self._profiles, problems = load_profiles(store.profile_directory)
+        if problems:
+            notices.append(self._text("config.broken_profiles", problem="\n".join(problems)))
+        if notices:
+            self.show_notice("\n\n".join(notices))
         self._apply_config()
 
         timer = QTimer(self)
@@ -105,6 +117,14 @@ class MainWindow(QMainWindow):
         dialog = SourceDialog(self._translator, self.config.video, self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.change_config(replace(self.config, video=dialog.source()))
+
+    def _edit_heads(self) -> None:
+        dialog = HeadsDialog(self._translator, self._profiles, self.config.heads, self)
+        dialog.changed.connect(self._change_heads)
+        dialog.exec()
+
+    def _change_heads(self, heads: tuple[MovingHead, ...]) -> None:
+        self.change_config(replace(self.config, heads=heads))
 
     def show_notice(self, text: str) -> None:
         """Show a message without stopping the program."""

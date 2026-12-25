@@ -4,7 +4,6 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
-    QDialogButtonBox,
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
@@ -18,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from halo.core.settings import SourceKind, VideoSource
 from halo.ui.i18n import Translator
+from halo.ui.widgets import ok_cancel
 
 
 class SourceDialog(QDialog):
@@ -64,17 +64,10 @@ class SourceDialog(QDialog):
         self.kind.currentIndexChanged.connect(pages.setCurrentIndex)
         self.kind.setCurrentIndex(self.kind.findData(source.kind))
 
-        buttons = QDialogButtonBox()
-        accept = buttons.addButton(self._text("dialog.ok"), QDialogButtonBox.ButtonRole.AcceptRole)
-        accept.setDefault(True)
-        buttons.addButton(self._text("dialog.cancel"), QDialogButtonBox.ButtonRole.RejectRole)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-
         form = QFormLayout(self)
         form.addRow(self._text("source.kind"), self.kind)
         form.addRow(self._text("source.address"), pages)
-        form.addRow(buttons)
+        form.addRow(ok_cancel(self, translator))
 
     def source(self) -> VideoSource:
         kind = SourceKind(self.kind.currentData())
