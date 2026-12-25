@@ -1,0 +1,144 @@
+"""The sequence every moving head goes through: move dark, wait, fade in, fade out."""
+
+from enum import Enum, auto
+
+from halo.core.interfaces import LightOutput, LightValues
+from halo.core.settings import WashSettings
+
+type Aim = tuple[float, float, float]
+"""Pan, tilt and zoom."""
+
+TOLERANCE = 1e-9
+"""For times and levels that differ only by rounding."""
+
+
+class _Phase(Enum):
+    IDLE = auto()
+    """Dark; nothing is sent."""
+    WAITING = auto()
+    """Dark at the new position until the wash has arrived."""
+    LIT = auto()
+    """Fading in or at full brightness."""
+    FADING_OUT = auto()
+
+
+class _Then(Enum):
+    """What follows after fading out."""
+
+    IDLE = auto()
+    MOVE = auto()
+    RELEASE = auto()
+
+
+class HeadControl:
+    """Controls one moving head. The operator's methods only set what `update` does next."""
+
+    def __init__(self, name: str, output: LightOutput, settings: WashSettings) -> None:
+        self.settings = settings
+        self._name = name
+        self._output = output
+        self._engaged = False
+        self._used = False
+        self._phase = _Phase.IDLE
+        self._then = _Then.IDLE
+        self._aim: Aim = (0.0, 0.0, 0.0)
+        self._next_aim = self._aim
+        self._level = 0.0
+        self._waiting_since: float | None = None
+        self._last_update: float | None = None
+
+    @property
+    def is_engaged(self) -> bool:
+        return self._engaged
+
+    @property
+    def is_active(self) -> bool:
+        """Whether the wash lights a target or is on the way to one."""
+        if self._phase is _Phase.FADING_OUT:
+            return self._then is _Then.MOVE
+        return self._phase is not _Phase.IDLE
+
+    @property
+    def is_released(self) -> bool:
+        """Whether the lighting software controls the moving head."""
+        return not self._engaged and not self._used
+
+    def engage(self) -> None:
+        self._engaged = True
+        if self._then is _Then.RELEASE:
+            self._then = _Then.IDLE
+
+    def disengage(self) -> None:
+        self._engaged = False
+        if self._used:
+            self._fade_out(_Then.RELEASE)
+
+    def go_to(self, aim: Aim) -> None:
+        """Move to a new target, dark or with the light on, depending on the settings."""
+        if not self._engaged:
+            return
+        self._used = True
+        if self._phase is _Phase.LIT and self.settings.move_lit:
+            self._aim = aim
+        elif self._phase in (_Phase.LIT, _Phase.FADING_OUT):
+            self._next_aim = aim
+            self._fade_out(_Then.MOVE)
+        else:
+            self._start_waiting(aim)
+
+    def switch_off(self) -> None:
+        if self._engaged and self.is_active:
+            self._fade_out(_Then.IDLE)
+
+    def update(self, now: float) -> None:
+        """Send the values for this moment. Call it evenly, about 40 times per second."""
+        elapsed = 0.0 if self._last_update is None else now - self._last_update
+        self._last_update = now
+        match self._phase:
+            case _Phase.IDLE:
+                pass
+            case _Phase.WAITING:
+                if self._waiting_since is None:
+                    self._waiting_since = now
+                self._send()
+                if now - self._waiting_since >= self.settings.wait_time - TOLERANCE:
+                    self._phase = _Phase.LIT
+            case _Phase.LIT:
+                step = self._fade_step(self.settings.fade_in, elapsed)
+                self._level = min(self._level + step, self.settings.max_brightness)
+                self._send()
+            case _Phase.FADING_OUT:
+                self._level -= self._fade_step(self.settings.fade_out, elapsed)
+                if self._level > TOLERANCE:
+                    self._send()
+                    return
+                self._level = 0.0
+                self._send()
+                self._finish_fade_out()
+
+    def _fade_out(self, then: _Then) -> None:
+        self._phase = _Phase.FADING_OUT
+        self._then = then
+
+    def _finish_fade_out(self) -> None:
+        self._phase = _Phase.IDLE
+        if self._then is _Then.MOVE:
+            self._start_waiting(self._next_aim)
+        elif self._then is _Then.RELEASE:
+            self._output.release(self._name)
+            self._used = False
+        self._then = _Then.IDLE
+
+    def _start_waiting(self, aim: Aim) -> None:
+        self._aim = aim
+        self._phase = _Phase.WAITING
+        self._waiting_since = None
+
+    def _fade_step(self, fade_time: float, elapsed: float) -> float:
+        """How much the level changes. A fade over the full brightness takes the fade time."""
+        full = self.settings.max_brightness
+        return full * elapsed / fade_time if fade_time > 0 and full > 0 else 1.0
+
+    def _send(self) -> None:
+        pan, tilt, zoom = self._aim
+        self._output.send(self._name, LightValues(pan, tilt, zoom, self._level))

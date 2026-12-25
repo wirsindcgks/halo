@@ -1,5 +1,5 @@
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from halo.config.model import Config
 from halo.config.store import ConfigStore
 from halo.core.devices import CalibrationPoint, MovingHead
-from halo.core.settings import SourceKind, VideoSource
+from halo.core.settings import SourceKind, VideoSource, WashSettings
 from halo.ui.i18n import Translator
 from halo.ui.main_window import MainWindow
 
@@ -20,8 +20,16 @@ MakeWindow = Callable[[], MainWindow]
 
 
 @pytest.fixture
-def make_window(qapp: QApplication, tmp_path: Path) -> MakeWindow:
-    return lambda: MainWindow(Translator("en"), ConfigStore(tmp_path))
+def make_window(qapp: QApplication, tmp_path: Path) -> Iterator[MakeWindow]:
+    windows: list[MainWindow] = []
+
+    def make() -> MainWindow:
+        windows.append(MainWindow(Translator("en"), ConfigStore(tmp_path)))
+        return windows[-1]
+
+    yield make
+    for window in windows:
+        window.close()
 
 
 def notices(window: MainWindow) -> list[str]:
@@ -41,6 +49,7 @@ def test_window_shows_texts_in_its_language(
     window = MainWindow(Translator(language), ConfigStore(tmp_path))
     assert window.windowTitle() == "Halo Light"
     assert window.video.message == text
+    window.close()
 
 
 def test_missing_camera_shows_a_message_with_its_address(make_window: MakeWindow) -> None:
@@ -126,3 +135,22 @@ def test_broken_profile_is_shown_at_start(make_window: MakeWindow, tmp_path: Pat
     (tmp_path / "profiles" / "desk.yaml").write_text("name: 3", encoding="utf-8")
     [notice] = notices(make_window())
     assert "desk.yaml" in notice
+
+
+def test_closing_waits_until_all_moving_heads_are_released(make_window: MakeWindow) -> None:
+    window = make_window()
+    points = tuple(CalibrationPoint(x, y, x, y, 20) for x in (0, 1) for y in (0, 1))
+    settings = WashSettings(wait_time=0, fade_in=0, fade_out=0.2)
+    window.change_config(Config(heads=(MovingHead("A", points=points, settings=settings),)))
+    window.show()
+    window.engine.engage("A")
+    window.engine.go_to("A", 0.5, 0.5)
+    QTest.qWait(150)
+    window.close()
+    assert window.isVisible()
+    assert not window.engine.all_released
+    end = time.monotonic() + 3
+    while window.isVisible():
+        assert time.monotonic() < end
+        QTest.qWait(10)
+    assert window.engine.all_released
