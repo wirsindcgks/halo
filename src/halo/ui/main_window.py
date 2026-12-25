@@ -138,6 +138,7 @@ class MainWindow(QMainWindow):
             button.setText(text)
             button.setToolTip(text)
             button.setAccessibleName(text)
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             button.setMenu(menu)
             button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             bar.addWidget(button)

@@ -41,8 +41,13 @@ QPushButton:disabled, QToolButton:disabled {{ color: {DISABLED}; background: #1d
 QToolButton::menu-indicator {{ image: none; }}
 QToolBar {{ border: none; spacing: 4px; padding: 4px; }}
 QToolBar QToolButton {{ background: transparent; border-color: transparent; }}
+QToolBar QToolButton:disabled {{ background: transparent; }}
 QToolBar QToolButton:hover {{ background: {BUTTON}; }}
 QToolBar QToolButton:checked {{ background: {ACCENT}; }}
+QCheckBox::indicator {{
+    width: 18px; height: 18px; border: 2px solid {MUTED}; border-radius: 4px;
+}}
+QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
 QMenu {{ border: 1px solid {BORDER}; padding: 4px; }}
 QMenu::item {{ padding: 8px 20px; border-radius: 4px; }}
 QMenu::item:selected {{ background: #363b46; }}

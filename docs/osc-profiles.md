@@ -6,7 +6,7 @@ the folder `profiles` next to the [configuration file](usage.md#files) and start
 with the name of an included one replaces it.
 
 ```yaml
-name: My lighting program # Shown in Setup > Moving heads
+name: My lighting program # Shown in the settings of a moving head
 host: 192.168.0.20 # IP address, not a host name; 127.0.0.1 is this computer
 port: 9000
 

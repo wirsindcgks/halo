@@ -334,6 +334,7 @@ class CalibrationWindow(QDialog):
             self.redraw_button.setText(
                 self._text("dialog.cancel" if is_open else "calibration.redraw")
             )
+            self.redraw_button.setIcon(icon("cancel" if is_open else "area"))
             self.redraw_button.setVisible(has_area)
             count = "" if is_open else self._text("calibration.corners", count=len(self._corners))
         else:

@@ -16,7 +16,7 @@ and lower case matter. Give each moving head its own short name.
 
 ## 3. Create the moving heads in Halo
 
-In Setup > Moving heads, add each moving head:
+Click **Moving heads** in the toolbar and add each moving head:
 
 - **Name:** the short name from Lightkey. The addresses are filled in from it.
 - **Profile:** Lightkey.
@@ -34,7 +34,7 @@ Halo sends these values:
 | Release | `/fixture/W1/overrides/clear` | – |
 
 The values are overrides: in Lightkey they have priority over presets, sequences and cues. When you
-disengage a moving head, Halo fades it out and sends `clear`, which gives it back to the cues. `clear`
+give a moving head back, Halo fades it out and sends `clear`, which gives it back to the cues. `clear`
 also removes overrides of this fixture that you have set in Lightkey by hand.
 
 ## 4. Halo on another computer

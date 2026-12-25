@@ -1,5 +1,5 @@
 # Example configuration of Halo: a network camera and two washes in Lightkey.
-# Open it with File > Open configuration. Halo writes every change into the opened file and drops
+# Open it with "Open configuration" in the menu at the top left. Halo writes every change into the opened file and drops
 # these comments then, so work on a copy.
 #
 # The pan, tilt and zoom values are made up. Calibrate your own moving heads before you use them.
@@ -30,6 +30,9 @@ heads:
       - { x: 0.9, y: 0.8, pan: 37, tilt: 52, zoom: 18 }
     # The wash only goes to positions in this area. Without it, the whole picture is allowed.
     area: [[0.1, 0.4], [0.9, 0.4], [0.9, 0.8], [0.1, 0.8]]
+    # Where the card of the moving head lies: its top left corner, relative to the picture. Set with
+    # "Arrange". Without it, the cards stand in a row at the top.
+    card: [0.05, 0.02]
     settings:
       wait_time: 2 # Seconds in the dark at a new position before fading in
       max_brightness: 1 # From 0 to 1
