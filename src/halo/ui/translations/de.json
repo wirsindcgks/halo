@@ -78,5 +78,15 @@
   "calibration.edit_points": "Kalibrierpunkte bearbeiten",
   "calibration.edit_area": "Erlaubten Bereich bearbeiten",
   "calibration.tip_area": "Der Wash fährt nur Positionen im erlaubten Bereich an. Klicken setzt eine Ecke, Ziehen verschiebt sie. Ohne Bereich ist das ganze Bild erlaubt.",
-  "calibration.area_unfinished": "Der Bereich braucht mindestens 3 Ecken. Bis dahin ist das ganze Bild erlaubt."
+  "calibration.area_unfinished": "Der Bereich braucht mindestens 3 Ecken. Bis dahin ist das ganze Bild erlaubt.",
+  "menu.locked": "Zum Ändern alle Moving Heads freigeben",
+  "card.engage": "Übernehmen",
+  "card.engaged": "Übernommen",
+  "card.releasing": "Wird freigegeben…",
+  "card.position": "Position",
+  "card.person": "Person",
+  "card.off": "Ausblenden",
+  "card.not_calibrated": "Nicht kalibriert",
+  "card.no_profile": "OSC-Profil fehlt",
+  "main.hint_position": "Die Position im Bild anklicken, auf Brusthöhe der Person."
 }

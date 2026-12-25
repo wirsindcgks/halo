@@ -5,10 +5,13 @@ The core knows only these classes. The modules implement them in `halo.inputs`, 
 """
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
+
+from halo.core.devices import MovingHead
 
 
 @dataclass(frozen=True, eq=False)
@@ -80,6 +83,10 @@ class PersonDetector(ABC):
 
 class LightOutput(ABC):
     """Sends values to the lighting software. Creating a module must not send anything."""
+
+    @abstractmethod
+    def set_heads(self, heads: Iterable[MovingHead]) -> None:
+        """Know these moving heads from now on. Sends nothing."""
 
     @abstractmethod
     def send(self, device: str, values: LightValues) -> None:

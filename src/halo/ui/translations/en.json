@@ -78,5 +78,15 @@
   "calibration.edit_points": "Edit the calibration points",
   "calibration.edit_area": "Edit the allowed area",
   "calibration.tip_area": "The wash only goes to positions in the allowed area. Click to set a corner, drag to move it. Without an area, the whole picture is allowed.",
-  "calibration.area_unfinished": "The area needs at least 3 corners. Until then, the whole picture is allowed."
+  "calibration.area_unfinished": "The area needs at least 3 corners. Until then, the whole picture is allowed.",
+  "menu.locked": "Disengage all moving heads to change the setup",
+  "card.engage": "Engage",
+  "card.engaged": "Engaged",
+  "card.releasing": "Releasing…",
+  "card.position": "Position",
+  "card.person": "Person",
+  "card.off": "Fade out",
+  "card.not_calibrated": "Not calibrated",
+  "card.no_profile": "OSC profile missing",
+  "main.hint_position": "Click the position in the picture, at chest height of the person."
 }

@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterable
 
+from halo.core.devices import MovingHead
 from halo.core.interfaces import (
     Detection,
     Frame,
@@ -41,6 +42,9 @@ class FakeLightOutput(LightOutput):
     def __init__(self) -> None:
         self.sent: list[tuple[str, LightValues]] = []
         self.released: list[str] = []
+
+    def set_heads(self, heads: Iterable[MovingHead]) -> None:
+        pass
 
     def send(self, device: str, values: LightValues) -> None:
         self.sent.append((device, values))
