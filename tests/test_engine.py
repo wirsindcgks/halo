@@ -1,7 +1,7 @@
 import threading
 import time
-from itertools import count, pairwise
-from statistics import median
+from collections.abc import Iterator
+from itertools import chain, count, cycle, pairwise, repeat
 
 import pytest
 from fakes import FakeLightOutput
@@ -118,7 +118,41 @@ def test_all_moving_heads_can_be_released() -> None:
     assert sorted(output.released) == ["A", "B"]
 
 
-def test_loop_updates_evenly_and_survives_an_error() -> None:
+def paced_steps(oversleep: Iterator[float], number: int) -> list[float]:
+    """The times between the updates when each sleep takes longer than it should."""
+    now = 0.0
+    times: list[float] = []
+    enough = threading.Event()
+
+    def sleep(seconds: float) -> None:
+        nonlocal now
+        if enough.is_set():
+            time.sleep(0.001)
+            return
+        now += seconds + next(oversleep)
+
+    def update(at: float) -> None:
+        times.append(at)
+        if len(times) > number:
+            enough.set()
+
+    loop = ControlLoop(update, clock=lambda: now, sleep=sleep)
+    assert enough.wait(5)
+    loop.close()
+    return [later - earlier for earlier, later in pairwise(times[: number + 1])]
+
+
+def test_loop_keeps_its_rate_when_the_computer_sleeps_a_little_too_long() -> None:
+    steps = paced_steps(cycle([0.004, 0.0, 0.009]), 30)
+    assert sum(steps) == pytest.approx(30 / 40, abs=0.01)
+
+
+def test_loop_sends_no_burst_after_a_long_delay() -> None:
+    steps = paced_steps(chain([0.0, 0.0, 0.5], repeat(0.0)), 20)
+    assert min(steps) == pytest.approx(1 / 40)
+
+
+def test_loop_runs_in_the_background_and_survives_an_error() -> None:
     times: list[float] = []
     enough = threading.Event()
 
@@ -126,7 +160,7 @@ def test_loop_updates_evenly_and_survives_an_error() -> None:
         times.append(now)
         if len(times) == 3:
             raise RuntimeError("only once")
-        if len(times) >= 21:
+        if len(times) >= 6:
             enough.set()
 
     loop = ControlLoop(update)
@@ -135,6 +169,3 @@ def test_loop_updates_evenly_and_survives_an_error() -> None:
     number = len(times)
     time.sleep(0.06)
     assert len(times) == number
-    # The median, because a busy computer may stall once.
-    steps = [later - earlier for earlier, later in pairwise(times)]
-    assert median(steps) == pytest.approx(1 / 40, abs=0.004)
