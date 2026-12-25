@@ -72,7 +72,7 @@
   "calibration.keys": "Die Pfeiltasten bewegen den Wash um 1°, mit Umschalt um 0,1°.",
   "calibration.take": "Für diesen Punkt übernehmen",
   "calibration.delete": "Punkt löschen",
-  "calibration.tip_points": "Zum Setzen eines Punktes ins Bild klicken. Die Punkte frei auf der Bühne verteilen: mindestens 4, besser 6 bis 9, die äußeren nahe am Rand des erlaubten Bereichs.",
+  "calibration.tip_points": "Zum Setzen eines Punktes ins Bild klicken. Die Punkte frei auf der Bühne verteilen: mindestens 4, besser 6, die äußeren nahe am Rand des erlaubten Bereichs.",
   "calibration.tip_aim": "Eine Person steht auf dem Punkt. Den Wash auf den Oberkörper richten und den Zoom so einstellen, dass genau eine Person beleuchtet wird.",
   "calibration.pan_apart": "Die Pan-Werte der Punkte liegen mehr als 360° auseinander. Der Wash würde den langen Weg nehmen. Alle Punkte innerhalb eines zusammenhängenden Pan-Bereichs anfahren.",
   "calibration.error.too_few": "Es werden mindestens 4 Punkte benötigt.",

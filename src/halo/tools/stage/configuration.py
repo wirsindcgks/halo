@@ -16,10 +16,8 @@ from halo.tools.stage.simulation import ZOOM_RANGE, Simulation
 
 LIGHT_WIDTH = 1.9
 """Diameter of the light on a person, in meters."""
-_COLUMNS = 7
+_COLUMNS = 3
 _ROWS = 3
-"""With 5 x 3 points the light misses by up to 0.4 m between them, because the pan of a head turns
-quickly for places close to it."""
 _COMMENT = """\
 # Configuration of Halo for the simulated stage, see docs/simulation.md. The calibration points are
 # calculated by `python -m halo.tools.stage --write-config`. Halo writes every change into the

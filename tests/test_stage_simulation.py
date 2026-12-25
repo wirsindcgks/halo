@@ -13,6 +13,7 @@ from halo.config.model import Config
 from halo.config.schema import from_data, read_yaml
 from halo.core.area import contains
 from halo.core.calibration import Interpolator
+from halo.core.devices import CalibrationPoint
 from halo.core.engine import Engine
 from halo.core.interfaces import LightValues
 from halo.outputs.osc import OscOutput
@@ -181,7 +182,7 @@ def test_calibration_lights_persons_between_the_points(distance: float) -> None:
             wash.set("pan", pan)
             wash.set("tilt", tilt)
             wash.step(10)
-            assert wash.distance_to(target) < 0.25
+            assert wash.distance_to(target) < 0.02
             width = 2 * math.dist(wash.position, target) * math.tan(math.radians(zoom / 2))
             assert 1.5 < width < 2.3
 
@@ -220,6 +221,33 @@ def test_light_comes_on_when_the_wash_has_arrived() -> None:
             simulation.step(0.025)
             now += 0.025
     assert waits[1] < 0.8 < waits[2] < 2.5
+
+
+@pytest.mark.parametrize(("columns", "rows"), [(2, 2), (3, 2), (3, 3)])
+@pytest.mark.parametrize(("error", "allowed"), [(0.0, 0.01), (1.0, 0.75)])
+@pytest.mark.parametrize("name", ["W1", "W2"])
+def test_few_points_light_persons_everywhere(
+    columns: int, rows: int, error: float, allowed: float, name: str
+) -> None:
+    """`error`: how badly the operator aims, in degrees. The light has a radius of 0.95 m."""
+    camera, wash, random = Camera(), head(name), np.random.default_rng(66)
+    for _ in range(5 if error else 1):
+        points: list[CalibrationPoint] = []
+        for x, y in itertools.product(np.linspace(-6, 6, columns), np.linspace(0, 5, rows)):
+            pan, tilt = aim(wash.position, on_stage(x, y))
+            # Pan moves the beam less when it points down.
+            pan += random.normal(0, error) / math.sin(math.radians(tilt))
+            tilt += random.normal(0, error)
+            [[u, v]] = camera.project(on_stage(x, y)).tolist()
+            points.append(CalibrationPoint(u, v, pan, tilt, 15))
+        interpolate = Interpolator(points, wash.device)
+        for x, y in PLACES:
+            target = on_stage(x, y)
+            pan, tilt, _ = interpolate(*camera.project(target)[0].tolist())
+            wash.set("pan", pan)
+            wash.set("tilt", tilt)
+            wash.step(10)
+            assert wash.distance_to(target) < allowed
 
 
 def test_example_configuration_is_up_to_date(tmp_path: Path) -> None:

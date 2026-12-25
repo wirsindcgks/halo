@@ -57,6 +57,8 @@ class _Head:
         self.motion: MotionFilter | None = None
         """The motion of the person."""
         self.lost = False
+        self.aim: Aim | None = None
+        """For the current target."""
         self.head = head
         self.configure(head)
 
@@ -83,11 +85,14 @@ class _Head:
         self.lost = False
         self.control.disengage()
 
-    def aim_at(self, x: float, y: float) -> Aim | None:
-        """Pan, tilt and zoom for this position, or `None` when it is not allowed."""
+    def aim_at(self, x: float, y: float, last: Aim | None = None) -> Aim | None:
+        """Pan, tilt and zoom for this position, or `None` when it is not allowed.
+
+        `last` is the aim before, when the wash is following.
+        """
         if self.interpolator is None or not contains(self.head.area, x, y):
             return None
-        return self.interpolator(x, y)
+        return self.interpolator(x, y, last)
 
 
 class Engine:
@@ -205,6 +210,7 @@ class Engine:
         if person is not None:
             entry.motion = MotionFilter(self._advanced.smoothing)
             entry.motion.see(x, y, self._seen_at)
+        entry.aim = aim
         entry.control.go_to(aim)
         return True
 
@@ -224,12 +230,13 @@ class Engine:
         if entry.motion is None or not entry.control.is_active:
             return
         position = entry.motion.move(now)
-        aim = entry.aim_at(*position)
+        aim = entry.aim_at(*position, entry.aim)
         is_lost = now - entry.motion.last_seen > self._advanced.loss_time
         if is_lost or aim is None:  # The person is gone or has left the allowed area.
             entry.lose_person()
         else:
             entry.position = position
+            entry.aim = aim
             entry.control.track(aim)
 
 

@@ -22,10 +22,15 @@ position in the picture.
 2. Let a person stand on the stage and click them in the picture, at chest height. This sets a point.
 3. Aim the wash at the upper body with the sliders or the arrow keys, and set the zoom so that it lights
    exactly one person. Click "Take over for this point".
-4. Repeat this for at least 4 points, better 6 to 9. Spread them freely over the stage, the outer ones
-   close to its edges and not all on one line.
+4. Repeat this for 6 points; 4 are the minimum. Spread them freely over the stage, the outer ones close to
+   its edges and never all but one on a line.
 5. In **Area**, click the corners of the allowed area in order, and the first one again to close it. Any
    shape is possible. The wash never leaves this area. Without an area, the whole picture is allowed.
+
+Halo calculates the perspective of the stage from the points, and at each point the wash does exactly what
+you have set. So aim carefully rather than often: more points only help when the wash misses somewhere. Set
+another point right there then. Aim at all points at the same height above the stage. For a moving head far
+away from the stage, 4 points are not enough.
 
 To change the area later, drag its corners, click an edge to add a corner, or draw it anew. The old area
 stays valid until the new one is closed.
