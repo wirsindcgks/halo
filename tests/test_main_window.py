@@ -104,3 +104,10 @@ def test_broken_file_is_only_overwritten_after_asking(
     window.change_config(CAMERA)
     assert (path.read_text(encoding="utf-8") == "video: [") is not overwrite
     assert window.config == CAMERA
+
+
+def test_broken_profile_is_shown_at_start(make_window: MakeWindow, tmp_path: Path) -> None:
+    (tmp_path / "profiles").mkdir()
+    (tmp_path / "profiles" / "desk.yaml").write_text("name: 3", encoding="utf-8")
+    [notice] = notices(make_window())
+    assert "desk.yaml" in notice
