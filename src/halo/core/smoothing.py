@@ -36,6 +36,11 @@ class MotionFilter:
         self._output: NDArray[np.float64] | None = None
         self._output_time = 0.0
 
+    @property
+    def last_seen(self) -> float:
+        """Time stamp of the last frame with a detection."""
+        return self._time or 0.0
+
     def see(self, x: float, y: float, timestamp: float) -> None:
         """Take over a detected position. `timestamp` is the one of its frame."""
         measured = np.array([x, y])
@@ -71,6 +76,6 @@ class MotionFilter:
         return x, y
 
     def _predict(self, now: float) -> NDArray[np.float64]:
-        elapsed = max(now - (self._time or 0.0), 0.0)
+        elapsed = max(now - self.last_seen, 0.0)
         coasted = COAST_TIME * (1 - math.exp(-elapsed / COAST_TIME))
         return self._state[0] + self._state[1] * coasted

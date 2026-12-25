@@ -52,6 +52,11 @@ class _Head:
         except CalibrationError as error:
             self.problem = error.key
 
+    def switch_off(self) -> None:
+        self.person = None
+        self.motion = None
+        self.control.switch_off()
+
     def aim_at(self, x: float, y: float) -> Aim | None:
         """Pan, tilt and zoom for this position, or `None` when it is not allowed."""
         if self.interpolator is None or not contains(self.head.area, x, y):
@@ -87,7 +92,7 @@ class Engine:
                 removed.control.update(time.perf_counter())
 
     def set_advanced(self, settings: AdvancedSettings) -> None:
-        """Applies to persons who are chosen from now on."""
+        """Another smoothing applies to persons who are chosen from now on."""
         with self._lock:
             self._advanced = settings
 
@@ -174,9 +179,7 @@ class Engine:
 
     def switch_off(self, name: str) -> None:
         with self._lock:
-            self._heads[name].person = None
-            self._heads[name].motion = None
-            self._heads[name].control.switch_off()
+            self._heads[name].switch_off()
 
     def update(self, now: float) -> None:
         """Send the values of all moving heads for this moment."""
@@ -190,7 +193,10 @@ class Engine:
             return
         position = entry.motion.move(now)
         aim = entry.aim_at(*position)
-        if aim is not None:
+        is_lost = now - entry.motion.last_seen > self._advanced.loss_time
+        if is_lost or aim is None:  # The person is gone or has left the allowed area.
+            entry.switch_off()
+        else:
             entry.position = position
             entry.control.track(aim)
 

@@ -64,7 +64,12 @@ class AdvancedSettings:
     smoothing: float = 0.5
     """From 0 (a wash follows a person at once) to 1 (very calm, but slower)."""
 
+    loss_time: float = 1.0
+    """A wash fades out when its person was not detected for longer than this, in seconds."""
+
     def __post_init__(self) -> None:
+        if self.loss_time <= 0:
+            raise ValueError("loss_time must be above 0")
         if not 0 <= self.smoothing <= 1:
             raise ValueError("smoothing must be from 0 to 1")
         if not 160 <= self.resolution <= 1920 or self.resolution % 32:

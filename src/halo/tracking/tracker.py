@@ -17,8 +17,6 @@ SURE = 0.4
 MIN_OVERLAP = 0.2
 """Share of the common area that a track and a sure detection need."""
 MIN_OVERLAP_UNSURE = 0.5
-KEEP_LOST = 2.0
-"""How long a lost person is remembered, in seconds."""
 POSITION_GAIN = 0.7
 SPEED_GAIN = 0.3
 """How much one detection changes the estimated position and speed."""
@@ -53,11 +51,13 @@ class _Track:
 
 class Tracker:
     def __init__(self) -> None:
+        self.keep_lost = 2.0
+        """How long a lost person is remembered, in seconds."""
         self._tracks: list[_Track] = []
 
     def update(self, detections: list[Detection], now: float) -> list[Person]:
         """Return the persons in this frame. `now` is the time stamp of the frame."""
-        self._tracks = [track for track in self._tracks if now - track.seen <= KEEP_LOST]
+        self._tracks = [track for track in self._tracks if now - track.seen <= self.keep_lost]
         sure = [d for d in detections if d.confidence >= SURE]
         unsure = [d for d in detections if d.confidence < SURE]
         rest = self._assign(self._tracks, sure, now, MIN_OVERLAP)
