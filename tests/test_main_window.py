@@ -11,8 +11,8 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from halo.config.model import Config
 from halo.config.store import ConfigStore
 from halo.core.devices import CalibrationPoint, MovingHead
-from halo.core.interfaces import Frame, VideoInput
-from halo.core.settings import SourceKind, VideoSource, WashSettings
+from halo.core.interfaces import DetectorError, Frame, PersonDetector, VideoInput
+from halo.core.settings import AdvancedSettings, SourceKind, VideoSource, WashSettings
 from halo.ui import main_window
 from halo.ui.i18n import Translator
 from halo.ui.main_window import MainWindow
@@ -29,6 +29,11 @@ class StillCamera(VideoInput):
         pass
 
 
+def no_detector(settings: AdvancedSettings, directory: Path) -> PersonDetector:
+    """The real one would be downloaded and loaded, and that goes on after the test."""
+    raise DetectorError("not in this test")
+
+
 MakeWindow = Callable[[], MainWindow]
 
 
@@ -37,7 +42,8 @@ def make_window(qapp: QApplication, tmp_path: Path) -> Iterator[MakeWindow]:
     windows: list[MainWindow] = []
 
     def make() -> MainWindow:
-        windows.append(MainWindow(Translator("en"), ConfigStore(tmp_path)))
+        store = ConfigStore(tmp_path)
+        windows.append(MainWindow(Translator("en"), store, make_detector=no_detector))
         return windows[-1]
 
     yield make
