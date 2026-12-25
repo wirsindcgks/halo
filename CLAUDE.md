@@ -18,7 +18,7 @@ Run them in the worktree, after `uv sync` (`python -m uv` if `uv` is not on the 
 
 - Start: `uv run python -m halo`
 - OSC monitor (test output without Lightkey): `uv run python -m halo.tools.osc_monitor --port 21600`
-- Unit tests: `uv run python -m pytest`
+- Unit tests: `uv run python -m pytest`; the test of OpenVINO needs `uv sync --extra openvino`
 - Type check: `uv run python -m pyright`
 - Linter: `uv run ruff check` and `uv run ruff format --check`
 
@@ -47,4 +47,7 @@ start programs in `.venv/Scripts`. Install Python 3.12 from python.org and use t
   corner and 1, 1 the bottom right one.
 - A calibration point stores pan, tilt and zoom; all three are interpolated between the points.
 - Add a dependency only in the issue that needs it.
+- Tests with Qt that wait for another thread: in this PySide version `QTest.qWait` keeps the Python lock,
+  so other threads hardly run. Use `QEventLoop` or short `time.sleep` calls.
+- What the user sees is described in `docs/`; `tests/test_example.py` checks the example files there.
 - The program sends nothing to the lighting software until the operator activates a moving head.
