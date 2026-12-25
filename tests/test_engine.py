@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from itertools import chain, count, cycle, pairwise, repeat
 
+import numpy as np
 import pytest
 from fakes import FakeLightOutput
 
@@ -11,6 +12,7 @@ from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.engine import ControlLoop, Engine
 from halo.core.interfaces import Detection, Person
 from halo.core.settings import AdvancedSettings, WashSettings
+from halo.tools.stage.geometry import Camera, aim, on_stage
 
 FAST = WashSettings(wait_time=0, fade_in=0, fade_out=0)
 POINTS = tuple(
@@ -140,6 +142,29 @@ def test_wash_follows_the_chosen_person() -> None:
         engine.see([seen(2, 0.7), seen(1, 0.4)], next(CLOCK))
         run(engine, 1)
     assert last_pan(output, "A") == pytest.approx(40, abs=0.5)
+
+
+def test_followed_person_behind_the_head_makes_pan_go_on() -> None:
+    """The pan of the points reaches from -109° to 111°, and the person passes 180°."""
+    camera, position = Camera(), (0.3, 2.2, 7.5)
+    places = [(-6, 0), (6, 0), (-6, 5), (6, 5)]
+    pictures = camera.project(np.array([on_stage(x, y) for x, y in places])).tolist()
+    points = tuple(
+        CalibrationPoint(u, v, *aim(np.array(position), on_stage(x, y)), 20)
+        for (x, y), (u, v) in zip(places, pictures, strict=True)
+    )
+    engine, output = make_engine(MovingHead("A", points=points, settings=FAST))
+    engine.engage("A")
+    for step in range(200):
+        [[u, v]] = camera.project(on_stage(-2 + step * 0.02, 1.0)).tolist()
+        now = next(CLOCK)
+        engine.see([seen(1, u, v)], now)
+        if step == 0:
+            engine.follow("A", 1)
+        engine.update(now)
+    pans = [values.pan for _, values in output.sent]
+    assert max(abs(pan) for pan in pans) > 180
+    assert max(abs(b - a) for a, b in pairwise(pans)) < 5
 
 
 def test_two_washes_follow_the_same_or_different_persons() -> None:
