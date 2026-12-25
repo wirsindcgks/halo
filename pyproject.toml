@@ -5,7 +5,10 @@ description = "Camera-based follow spot for moving heads"
 readme = "README.md"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
-dependencies = ["pyside6-essentials>=6.8"]
+dependencies = [
+    "numpy>=2.0",
+    "pyside6-essentials>=6.8",
+]
 
 [project.scripts]
 halo = "halo.app:main"

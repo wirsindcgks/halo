@@ -26,7 +26,8 @@ start programs in `.venv/Scripts`. Install Python 3.12 from python.org and use t
 ## Package layout (`src/halo/`)
 
 - `core/`: interfaces and control logic (calibration, allowed area, smoothing, fades). No Qt, camera,
-  detection or network code; `tests/test_architecture.py` checks this.
+  detection or network code, and NumPy as the only third-party package; `tests/test_architecture.py`
+  checks this. `interfaces.py` has the interfaces of the input, detection and output modules.
 - `inputs/`: video input modules
 - `detection/`: person detection. Only this package may depend on Ultralytics (AGPL-3.0), so that the
   model can be replaced later.

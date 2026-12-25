@@ -1,11 +1,18 @@
 """The core must stay free of Qt, camera, detection and network code."""
 
 import ast
+import sys
 from pathlib import Path
 
 import halo.core
 
-FORBIDDEN = {"PySide6", "cv2", "pythonosc", "ultralytics", "socket"}
+NETWORK = {"asyncio", "ftplib", "http", "smtplib", "socket", "socketserver", "ssl", "urllib"}
+ALLOWED = (sys.stdlib_module_names - NETWORK) | {"numpy"}
+
+
+def is_allowed(name: str) -> bool:
+    top, *rest = name.split(".")
+    return rest[:1] == ["core"] if top == "halo" else top in ALLOWED
 
 
 def forbidden_imports(core: Path) -> list[str]:
@@ -22,10 +29,7 @@ def forbidden_imports(core: Path) -> list[str]:
                 names = [f"{module}.{alias.name}" for alias in node.names]
             else:
                 continue
-            for name in names:
-                parts = name.split(".")
-                if parts[0] in FORBIDDEN or (parts[0] == "halo" and parts[1:2] != ["core"]):
-                    found.append(f"{path.name}: {name}")
+            found += [f"{path.name}: {name}" for name in names if not is_allowed(name)]
     return found
 
 
@@ -36,6 +40,9 @@ def test_core_has_no_forbidden_imports() -> None:
 def test_check_finds_forbidden_imports(tmp_path: Path) -> None:
     (tmp_path / "bad.py").write_text(
         "import cv2\n"
+        "import onnxruntime\n"
+        "import socket\n"
+        "import numpy as np\n"
         "from PySide6.QtCore import QObject\n"
         "from halo.ui import main_window\n"
         "from ..outputs import osc\n"
@@ -46,6 +53,8 @@ def test_check_finds_forbidden_imports(tmp_path: Path) -> None:
     )
     assert forbidden_imports(tmp_path) == [
         "bad.py: cv2",
+        "bad.py: onnxruntime",
+        "bad.py: socket",
         "bad.py: PySide6.QtCore.QObject",
         "bad.py: halo.ui.main_window",
         "bad.py: halo.outputs.osc",

@@ -1,0 +1,86 @@
+"""Interfaces of the exchangeable modules: video input, person detection and light output.
+
+The core knows only these classes. The modules implement them in `halo.inputs`, `halo.detection` and
+`halo.outputs`.
+"""
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+
+import numpy as np
+from numpy.typing import NDArray
+
+
+@dataclass(frozen=True, eq=False)
+class Frame:
+    """One camera picture."""
+
+    image: NDArray[np.uint8]
+    """Height x width x 3 colour channels in the order blue, green, red."""
+    timestamp: float
+    """When the picture was received, in seconds of `time.monotonic()`."""
+
+
+@dataclass(frozen=True)
+class Detection:
+    """The box around a detected person, in pixels of the frame from its top left corner."""
+
+    left: float
+    top: float
+    right: float
+    bottom: float
+    confidence: float
+    """From 0 (unsure) to 1 (sure)."""
+
+
+@dataclass(frozen=True)
+class LightValues:
+    """What one moving head should do. The output module converts the units for its target."""
+
+    pan: float
+    """Degrees."""
+    tilt: float
+    """Degrees."""
+    zoom: float
+    """Beam angle in degrees."""
+    dimmer: float
+    """From 0 (dark) to 1 (full)."""
+
+
+class VideoInputError(Exception):
+    """The video source is missing or was lost."""
+
+
+class VideoInput(ABC):
+    """An open video source. Creating a module opens its source or raises `VideoInputError`."""
+
+    @abstractmethod
+    def read(self) -> Frame | None:
+        """Wait for the next frame and return it, or `None` when the video has ended.
+
+        Blocks, so do not call it in the user interface thread. Raises `VideoInputError` when the
+        source is lost.
+        """
+
+    @abstractmethod
+    def close(self) -> None:
+        """Release the source."""
+
+
+class PersonDetector(ABC):
+    @abstractmethod
+    def detect(self, frame: Frame) -> list[Detection]:
+        """Return the persons in the frame. May take long; do not call it in the user interface
+        thread."""
+
+
+class LightOutput(ABC):
+    """Sends values to the lighting software. Creating a module must not send anything."""
+
+    @abstractmethod
+    def send(self, device: str, values: LightValues) -> None:
+        """Send the values for the moving head with this name, without waiting for an answer."""
+
+    @abstractmethod
+    def close(self) -> None:
+        """Release the connection without sending anything."""
