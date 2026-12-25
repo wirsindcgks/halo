@@ -39,7 +39,8 @@ start programs in `.venv/Scripts`. Install Python 3.12 from python.org and use t
 
 ## Project rules
 
-- Units: lengths in meters, times in seconds, pan, tilt and zoom in degrees, dimmer from 0 to 1.
+- Units: lengths in meters, times in seconds, pan and tilt in degrees, zoom from 0 to 255
+  without a unit, dimmer from 0 to 1.
 - Positions in the picture, also those of the calibration points, are relative: 0, 0 is the top left
   corner and 1, 1 the bottom right one.
 - A calibration point stores pan, tilt and zoom; all three are interpolated between the points.

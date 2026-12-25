@@ -46,7 +46,7 @@ class LightValues:
     tilt: float
     """Degrees."""
     zoom: float
-    """Beam angle in degrees."""
+    """From 0 to 255, without a unit. Not rounded, so that it can change smoothly."""
     dimmer: float
     """From 0 (dark) to 1 (full)."""
 
