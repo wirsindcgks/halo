@@ -12,6 +12,7 @@ from halo.config.model import Config
 from halo.config.schema import ConfigError
 from halo.config.store import BrokenFileError, ConfigStore
 from halo.core.devices import MovingHead
+from halo.core.engine import ControlLoop, Engine
 from halo.core.settings import SourceKind, VideoSource
 from halo.inputs.opencv import OpenCvInput
 from halo.inputs.reader import FrameReader, ReaderState
@@ -60,12 +61,15 @@ class MainWindow(QMainWindow):
         if notices:
             self.show_notice("\n\n".join(notices))
         self._output = OscOutput(self._profiles, self.config.heads)
+        self.engine = Engine(self._output)
+        self._control = ControlLoop(self.engine.update)
+        self._closing = False
         self._calibration: CalibrationWindow | None = None
         self._apply_config()
 
-        timer = QTimer(self)
-        timer.timeout.connect(self.refresh)
-        timer.start(REFRESH_MS)
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self.refresh)
+        self._timer.start(REFRESH_MS)
         self.refresh()
 
     @property
@@ -89,6 +93,9 @@ class MainWindow(QMainWindow):
 
     def refresh(self) -> None:
         """Show the newest picture and the state of the camera."""
+        if self._closing and self.engine.all_released:
+            self.close()
+            return
         if self._calibration is not None:
             self._calibration.view.show_frame(None if self._reader is None else self._reader.latest)
         address = self._source.shown_address
@@ -106,6 +113,15 @@ class MainWindow(QMainWindow):
                 self.video.show_message("")
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        """Release all moving heads first; `refresh` closes the window when that is done."""
+        self.engine.disengage_all()
+        if not self.engine.all_released:
+            self._closing = True
+            self.setEnabled(False)
+            event.ignore()
+            return
+        self._timer.stop()
+        self._control.close()
         if self._reader is not None:
             self._reader.close()
         self._output.close()
@@ -113,6 +129,8 @@ class MainWindow(QMainWindow):
 
     def _apply_config(self) -> None:
         """Bring the running parts in line with the configuration."""
+        # The engine first: it still releases moving heads that are gone.
+        self.engine.set_heads(self.config.heads)
         self._output.set_heads(self.config.heads)
         self.calibration_menu.clear()
         self.calibration_menu.setEnabled(bool(self.config.heads))

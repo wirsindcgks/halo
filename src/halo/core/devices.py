@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, fields
 
 from halo.core.area import Area
+from halo.core.settings import WashSettings
 
 type Range = tuple[float, float]
 """The lowest and the highest value."""
@@ -54,6 +55,7 @@ class MovingHead:
     points: tuple[CalibrationPoint, ...] = ()
     area: Area = ()
     """The wash only goes to positions in this area."""
+    settings: WashSettings = field(default_factory=WashSettings)
 
     def __post_init__(self) -> None:
         if not self.name.strip():

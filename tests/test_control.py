@@ -1,0 +1,199 @@
+from dataclasses import replace
+
+import pytest
+from fakes import FakeLightOutput
+
+from halo.core.control import Aim, HeadControl
+from halo.core.settings import WashSettings
+
+STEP = 0.1
+LEFT: Aim = (-30.0, 10.0, 15.0)
+RIGHT: Aim = (30.0, 12.0, 16.0)
+SETTINGS = WashSettings(wait_time=0.5, max_brightness=0.8, fade_in=0.4, fade_out=0.2)
+
+
+class Rig:
+    """Runs one moving head with a simulated clock."""
+
+    def __init__(self, settings: WashSettings = SETTINGS) -> None:
+        self.output = FakeLightOutput()
+        self.head = HeadControl("A", self.output, settings)
+        self.now = 100.0
+
+    def run(self, seconds: float) -> list[tuple[Aim, float]]:
+        """Let the time pass and return what was sent meanwhile: aim and dimmer."""
+        before = len(self.output.sent)
+        for _ in range(round(seconds / STEP)):
+            self.head.update(self.now)
+            self.now += STEP
+        sent = [values for _, values in self.output.sent[before:]]
+        return [((v.pan, v.tilt, v.zoom), round(v.dimmer, 6)) for v in sent]
+
+    def lit(self, aim: Aim = LEFT) -> "Rig":
+        self.head.engage()
+        self.head.go_to(aim)
+        self.run(2)
+        return self
+
+
+def dimmers(sent: list[tuple[Aim, float]]) -> list[float]:
+    return [dimmer for _, dimmer in sent]
+
+
+def test_nothing_is_sent_for_a_disengaged_moving_head() -> None:
+    rig = Rig()
+    rig.head.go_to(LEFT)
+    assert rig.run(1) == []
+
+
+def test_nothing_is_sent_before_the_first_use() -> None:
+    rig = Rig()
+    rig.head.engage()
+    assert rig.run(1) == []
+    rig.head.switch_off()
+    rig.head.disengage()
+    assert rig.run(1) == []
+    assert rig.output.released == []
+    assert rig.head.is_released
+
+
+def test_wash_moves_dark_waits_and_fades_in() -> None:
+    rig = Rig()
+    rig.head.engage()
+    rig.head.go_to(LEFT)
+    sent = rig.run(1.3)
+    assert {aim for aim, _ in sent} == {LEFT}
+    assert dimmers(sent)[:6] == [0] * 6  # 0.5 s waiting time
+    assert dimmers(sent)[6:] == pytest.approx([0.2, 0.4, 0.6, 0.8, 0.8, 0.8, 0.8])
+
+
+def test_switching_off_fades_out_sends_zero_once_and_stays_engaged() -> None:
+    rig = Rig().lit()
+    rig.head.switch_off()
+    sent = rig.run(1)
+    assert dimmers(sent) == pytest.approx([0.4, 0])
+    assert {aim for aim, _ in sent} == {LEFT}
+    assert rig.output.released == []
+    assert rig.head.is_engaged
+    assert not rig.head.is_active
+
+
+def test_disengaging_fades_out_and_releases() -> None:
+    rig = Rig().lit()
+    rig.head.disengage()
+    assert not rig.head.is_engaged
+    assert not rig.head.is_released
+    assert dimmers(rig.run(1)) == pytest.approx([0.4, 0])
+    assert rig.output.released == ["A"]
+    assert rig.head.is_released
+
+
+def test_disengaging_a_dark_moving_head_releases_it() -> None:
+    rig = Rig().lit()
+    rig.head.switch_off()
+    rig.run(1)
+    rig.head.disengage()
+    assert dimmers(rig.run(1)) == [0]
+    assert rig.output.released == ["A"]
+
+
+@pytest.mark.parametrize("seconds", [0, 0.3, 0.7])
+@pytest.mark.parametrize("release", [True, False])
+def test_switching_off_works_while_waiting_and_fading_in(seconds: float, release: bool) -> None:
+    rig = Rig()
+    rig.head.engage()
+    rig.head.go_to(LEFT)
+    rig.run(seconds)
+    if release:
+        rig.head.disengage()
+    else:
+        rig.head.switch_off()
+    sent = dimmers(rig.run(2))
+    assert sent == sorted(sent, reverse=True)
+    assert sent[-1] == 0
+    assert sent.count(0) == 1
+    assert rig.output.released == (["A"] if release else [])
+
+
+def test_active_wash_moves_dark_to_a_new_position() -> None:
+    rig = Rig().lit()
+    rig.head.go_to(RIGHT)
+    sent = rig.run(1.5)
+    assert sent[0] == (LEFT, pytest.approx(0.4))
+    assert sent[1] == (LEFT, 0)
+    assert {aim for aim, dimmer in sent if dimmer > 0} == {LEFT, RIGHT}
+    first_light = next(i for i, (aim, dimmer) in enumerate(sent) if aim == RIGHT and dimmer > 0)
+    assert dimmers(sent)[1:first_light] == [0] * 7  # end of the fade and waiting time
+    assert sent[-1] == (RIGHT, 0.8)
+
+
+def test_new_position_during_the_dark_move_restarts_the_waiting_time() -> None:
+    rig = Rig()
+    rig.head.engage()
+    rig.head.go_to(LEFT)
+    rig.run(0.4)
+    rig.head.go_to(RIGHT)
+    sent = rig.run(0.6)
+    assert sent == [(RIGHT, 0)] * 6
+
+
+def test_active_wash_can_move_with_the_light_on() -> None:
+    rig = Rig(replace(SETTINGS, move_lit=True))
+    rig.head.engage()
+    rig.head.go_to(LEFT)
+    assert dimmers(rig.run(0.6)) == [0] * 6  # the first move is always dark
+    rig.run(1)
+    rig.head.go_to(RIGHT)
+    assert rig.run(0.3) == [(RIGHT, 0.8)] * 3
+
+
+def test_position_while_switching_off_moves_dark() -> None:
+    rig = Rig(replace(SETTINGS, move_lit=True)).lit()
+    rig.head.switch_off()
+    rig.run(0.1)
+    rig.head.go_to(RIGHT)
+    sent = rig.run(2)
+    assert all(aim == LEFT or dimmer == 0 for aim, dimmer in sent[:7])
+    assert sent[-1] == (RIGHT, 0.8)
+
+
+def test_engaging_again_while_disengaging_keeps_the_moving_head() -> None:
+    rig = Rig().lit()
+    rig.head.disengage()
+    rig.run(0.1)
+    rig.head.engage()
+    rig.run(1)
+    assert rig.output.released == []
+    assert rig.head.is_engaged and not rig.head.is_active
+
+
+def test_positions_are_ignored_while_disengaging() -> None:
+    rig = Rig().lit()
+    rig.head.disengage()
+    rig.head.go_to(RIGHT)
+    rig.run(1)
+    assert rig.output.released == ["A"]
+
+
+def test_changed_settings_apply_at_once() -> None:
+    rig = Rig().lit()
+    rig.head.settings = replace(SETTINGS, max_brightness=0.3)
+    assert dimmers(rig.run(0.2)) == [0.3, 0.3]
+
+
+def test_times_of_zero_work() -> None:
+    rig = Rig(WashSettings(wait_time=0, max_brightness=1, fade_in=0, fade_out=0))
+    rig.head.engage()
+    rig.head.go_to(LEFT)
+    assert dimmers(rig.run(0.3)) == [0, 1, 1]
+    rig.head.switch_off()
+    assert dimmers(rig.run(0.3)) == [0]
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [{"wait_time": -1.0}, {"fade_in": -1.0}, {"fade_out": -0.1}, {"max_brightness": 1.1}],
+)
+def test_wrong_settings_are_rejected(wrong: dict[str, float]) -> None:
+    with pytest.raises(ValueError):
+        WashSettings(**wrong)  # type: ignore[arg-type]
