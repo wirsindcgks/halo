@@ -8,5 +8,20 @@
   "config.broken_at_start": "The configuration file could not be loaded. Halo uses default values.\n\n{problem}",
   "config.not_opened": "The file could not be opened. The current configuration stays active.\n\n{problem}",
   "config.not_saved": "The configuration could not be saved.\n\n{problem}",
-  "config.overwrite_broken": "The configuration file on the disk is broken. Overwrite it? With \"No\", the change is only kept until Halo is closed.\n\n{problem}"
+  "config.overwrite_broken": "The configuration file on the disk is broken. Overwrite it? With \"No\", the change is only kept until Halo is closed.\n\n{problem}",
+  "main.opening": "Opening {address}…",
+  "main.camera_failed": "No picture from {address}.\nCheck the camera and its address in the \"Camera\" menu.",
+  "menu.camera": "Camera",
+  "menu.source": "Choose camera…",
+  "source.title": "Camera",
+  "source.kind": "Source",
+  "source.address": "Address",
+  "source.none": "No camera",
+  "source.device": "Camera on this computer",
+  "source.rtsp": "Network camera (RTSP)",
+  "source.file": "Video file",
+  "source.repeat": "Repeat",
+  "source.browse": "Browse…",
+  "dialog.ok": "OK",
+  "dialog.cancel": "Cancel"
 }

@@ -7,6 +7,7 @@ license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "numpy>=2.0",
+    "opencv-python>=4.10",
     "pyside6-essentials>=6.8",
     "pyyaml>=6.0.5",
 ]

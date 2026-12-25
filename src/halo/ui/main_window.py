@@ -1,34 +1,54 @@
 """The main window."""
 
+from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog, QLabel, QMainWindow, QMessageBox
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QCloseEvent
+from PySide6.QtWidgets import QDialog, QFileDialog, QMainWindow, QMessageBox
 
 from halo.config.model import Config
 from halo.config.schema import ConfigError
 from halo.config.store import BrokenFileError, ConfigStore
+from halo.core.settings import SourceKind, VideoSource
+from halo.inputs.opencv import OpenCvInput
+from halo.inputs.reader import FrameReader, ReaderState
 from halo.ui.i18n import Translator
+from halo.ui.source_dialog import SourceDialog
+from halo.ui.video_view import VideoView
+
+REFRESH_MS = 15
+"""Fast enough to show each camera frame soon after it arrives."""
 
 
 class MainWindow(QMainWindow):
     def __init__(self, translator: Translator, store: ConfigStore) -> None:
         super().__init__()
+        self._translator = translator
         self._text = translator.text
         self._store = store
         self.setWindowTitle(self._text("main.title"))
         self.resize(1280, 720)
-        label = QLabel(self._text("main.no_camera"))
-        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setCentralWidget(label)
+        self.video = VideoView()
+        self.setCentralWidget(self.video)
+        self._source = VideoSource()
+        self._reader: FrameReader | None = None
 
         menu = self.menuBar().addMenu(self._text("menu.file"))
         self.open_action = menu.addAction(self._text("menu.open"), self._open)
         self.save_as_action = menu.addAction(self._text("menu.save_as"), self._save_as)
+        menu = self.menuBar().addMenu(self._text("menu.camera"))
+        self.source_action = menu.addAction(self._text("menu.source"), self._choose_source)
 
         problem = store.open_last()
         if problem is not None:
             self.show_notice(self._text("config.broken_at_start", problem=problem))
+        self._apply_config()
+
+        timer = QTimer(self)
+        timer.timeout.connect(self.refresh)
+        timer.start(REFRESH_MS)
+        self.refresh()
 
     @property
     def config(self) -> Config:
@@ -37,6 +57,7 @@ class MainWindow(QMainWindow):
     def change_config(self, config: Config) -> None:
         """Use the new configuration and save it. Asks before it replaces a broken file."""
         self._store.config = config
+        self._apply_config()
         try:
             try:
                 self._store.save()
@@ -47,6 +68,43 @@ class MainWindow(QMainWindow):
                     self._store.save(overwrite_broken=True)
         except OSError as error:
             self.show_notice(self._text("config.not_saved", problem=str(error)))
+
+    def refresh(self) -> None:
+        """Show the newest picture and the state of the camera."""
+        address = self._source.shown_address
+        if self._reader is None:
+            self.video.show_frame(None)
+            self.video.show_message(self._text("main.no_camera"))
+            return
+        self.video.show_frame(self._reader.latest)
+        match self._reader.state:
+            case ReaderState.OPENING:
+                self.video.show_message(self._text("main.opening", address=address))
+            case ReaderState.FAILED:
+                self.video.show_message(self._text("main.camera_failed", address=address))
+            case ReaderState.LIVE | ReaderState.ENDED:
+                self.video.show_message("")
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if self._reader is not None:
+            self._reader.close()
+        super().closeEvent(event)
+
+    def _apply_config(self) -> None:
+        """Bring the running parts in line with the configuration."""
+        source = self.config.video
+        if source == self._source:
+            return
+        self._source = source
+        if self._reader is not None:
+            self._reader.close()
+        no_camera = source.kind is SourceKind.NONE
+        self._reader = None if no_camera else FrameReader(lambda: OpenCvInput(source))
+
+    def _choose_source(self) -> None:
+        dialog = SourceDialog(self._translator, self.config.video, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.change_config(replace(self.config, video=dialog.source()))
 
     def show_notice(self, text: str) -> None:
         """Show a message without stopping the program."""
@@ -67,6 +125,8 @@ class MainWindow(QMainWindow):
             self._store.open(Path(name))
         except (ConfigError, OSError) as error:
             self.show_notice(self._text("config.not_opened", problem=str(error)))
+            return
+        self._apply_config()
 
     def _save_as(self) -> None:
         name, _ = QFileDialog.getSaveFileName(
