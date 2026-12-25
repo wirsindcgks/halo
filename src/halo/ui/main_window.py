@@ -25,6 +25,7 @@ from halo.ui.heads_dialog import HeadsDialog
 from halo.ui.i18n import Translator
 from halo.ui.operation_view import OperationView
 from halo.ui.source_dialog import SourceDialog
+from halo.ui.wash_dialog import WashDialog
 
 REFRESH_MS = 15
 """Fast enough to show each camera frame soon after it arrives."""
@@ -74,6 +75,8 @@ class MainWindow(QMainWindow):
         self._output = make_output(self._profiles)
         self.engine = Engine(self._output)
         self._operation = OperationView(translator, self.engine)
+        self._operation.settings_wanted.connect(self._show_wash_settings)
+        self.wash_dialog: WashDialog | None = None
         self.bar = self._operation.bar
         self.video = self._operation.video
         self.setCentralWidget(self._operation)
@@ -192,6 +195,21 @@ class MainWindow(QMainWindow):
         window.open()
         self.refresh()
         return window
+
+    def _show_wash_settings(self, name: str) -> None:
+        """Does not block the main window, so that the operation can go on."""
+        if self.wash_dialog is not None:
+            self.wash_dialog.close()
+            self.wash_dialog.deleteLater()
+        dialog = WashDialog(self._translator, name, self.engine.settings(name), self)
+        dialog.changed.connect(partial(self.engine.change_settings, name))
+        dialog.save_clicked.connect(partial(self._store_wash_settings, name))
+        self.wash_dialog = dialog
+        dialog.show()
+
+    def _store_wash_settings(self, name: str) -> None:
+        [head] = [head for head in self.config.heads if head.name == name]
+        self._change_head(replace(head, settings=self.engine.settings(name)))
 
     def _end_calibration(self) -> None:
         if self._calibration is not None:

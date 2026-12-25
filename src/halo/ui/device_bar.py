@@ -45,6 +45,7 @@ class HeadCard(QFrame):
     select_clicked = Signal()
     mode_clicked = Signal(Mode)
     off_clicked = Signal()
+    settings_clicked = Signal()
 
     def __init__(self, translator: Translator, name: str, number: int) -> None:
         super().__init__()
@@ -54,6 +55,9 @@ class HeadCard(QFrame):
         self.select_button = QPushButton(name)
         self.select_button.setObjectName("select")
         self.select_button.setCheckable(True)
+        self.settings_button = QPushButton("⚙")
+        self.settings_button.setToolTip(self._text("card.settings"))
+        self.settings_button.setAccessibleName(self._text("card.settings"))
         self.engage_button = QPushButton()
         self.engage_button.setObjectName("engage")
         self.engage_button.setCheckable(True)
@@ -71,18 +75,25 @@ class HeadCard(QFrame):
         self.position_button.clicked.connect(lambda: self.mode_clicked.emit(Mode.POSITION))
         self.person_button.clicked.connect(lambda: self.mode_clicked.emit(Mode.PERSON))
         self.off_button.clicked.connect(self.off_clicked)
+        self.settings_button.clicked.connect(self.settings_clicked)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(self.settings_clicked)
 
         modes = QHBoxLayout()
         for button in (self.position_button, self.person_button, self.off_button):
             modes.addWidget(button)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
-        layout.addWidget(self.select_button)
+        top = QHBoxLayout()
+        top.addWidget(self.select_button)
+        top.addWidget(self.settings_button)
+        layout.addLayout(top)
         layout.addWidget(self.engage_button)
         layout.addLayout(modes)
         for button in self.findChildren(QPushButton):
             button.setMinimumHeight(BUTTON_HEIGHT)
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.settings_button.setFixedWidth(BUTTON_HEIGHT)
         self.setMinimumWidth(220)
 
     def show_status(

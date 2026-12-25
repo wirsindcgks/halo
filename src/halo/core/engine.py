@@ -89,6 +89,15 @@ class Engine:
         with self._lock:
             return all(entry.control.is_released for entry in self._heads.values())
 
+    def settings(self, name: str) -> WashSettings:
+        with self._lock:
+            return self._heads[name].control.settings
+
+    def change_settings(self, name: str, settings: WashSettings) -> None:
+        """Use other settings until `set_heads` brings changed ones."""
+        with self._lock:
+            self._heads[name].control.settings = settings
+
     def engage(self, name: str) -> None:
         with self._lock:
             if not self._heads[name].problem:

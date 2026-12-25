@@ -88,5 +88,16 @@
   "card.off": "Ausblenden",
   "card.not_calibrated": "Nicht kalibriert",
   "card.no_profile": "OSC-Profil fehlt",
-  "main.hint_position": "Die Position im Bild anklicken, auf Brusthöhe der Person."
+  "main.hint_position": "Die Position im Bild anklicken, auf Brusthöhe der Person.",
+  "card.settings": "Einstellungen",
+  "wash.title": "Einstellungen: {name}",
+  "wash.wait_time": "Wartezeit vor dem Einblenden",
+  "wash.max_brightness": "Maximale Helligkeit",
+  "wash.fade_in": "Einblendzeit",
+  "wash.fade_out": "Ausblendzeit",
+  "wash.move": "Fahrt zu einer neuen Position",
+  "wash.move_dark": "Dunkel",
+  "wash.move_lit": "Mit Licht",
+  "wash.note": "Änderungen gelten sofort und bis Halo beendet wird.",
+  "wash.save": "Als Standardwerte speichern"
 }

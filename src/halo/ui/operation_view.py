@@ -4,7 +4,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from functools import partial
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
@@ -52,6 +52,8 @@ class OperationVideo(VideoView):
 class OperationView(QWidget):
     """One moving head at a time is selected. Clicks in the picture belong to it."""
 
+    settings_wanted = Signal(str)
+
     def __init__(self, translator: Translator, engine: Engine) -> None:
         super().__init__()
         self._text = translator.text
@@ -84,6 +86,7 @@ class OperationView(QWidget):
                 card.engage_clicked.connect(partial(self._switch, name))
                 card.select_clicked.connect(partial(self._select, name))
                 card.mode_clicked.connect(partial(self._choose_mode, name))
+                card.settings_clicked.connect(partial(self.settings_wanted.emit, name))
                 card.off_clicked.connect(partial(self._switch_off, name))
         self.refresh()
 

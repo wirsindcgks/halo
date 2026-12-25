@@ -88,5 +88,16 @@
   "card.off": "Fade out",
   "card.not_calibrated": "Not calibrated",
   "card.no_profile": "OSC profile missing",
-  "main.hint_position": "Click the position in the picture, at chest height of the person."
+  "main.hint_position": "Click the position in the picture, at chest height of the person.",
+  "card.settings": "Settings",
+  "wash.title": "Settings: {name}",
+  "wash.wait_time": "Waiting time before fading in",
+  "wash.max_brightness": "Maximum brightness",
+  "wash.fade_in": "Fade-in time",
+  "wash.fade_out": "Fade-out time",
+  "wash.move": "Move to a new position",
+  "wash.move_dark": "Dark",
+  "wash.move_lit": "With the light on",
+  "wash.note": "Changes apply at once and until Halo is closed.",
+  "wash.save": "Store as default values"
 }
