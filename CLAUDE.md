@@ -10,6 +10,8 @@ pan, tilt, zoom and dimmer values and sends them via OSC to Lightkey or other li
 - Pushing: only when the owner says so; an approved merge includes the push, also of the
   archived branch, without asking again
 - CI: GitHub Actions
+- Review gates: none
+- Security policy: SECURITY.md
 - Languages: Python
 
 ## Commands
@@ -18,7 +20,11 @@ Run them in the worktree, after `uv sync` (`python -m uv` if `uv` is not on the 
 
 - Start: `uv run python -m halo`
 - OSC monitor (test output without Lightkey): `uv run python -m halo.tools.osc_monitor --port 21600`
-- Unit tests: `uv run python -m pytest`; the test of OpenVINO needs `uv sync --extra openvino`
+- Simulated stage (takes the place of camera, Lightkey and moving heads):
+  `uv run python -m halo.tools.stage`
+- Unit tests: `uv run python -m pytest`; the test of OpenVINO needs `uv sync --extra openvino`.
+  The tests that draw the simulated stage are skipped without a screen; `QT_QPA_PLATFORM=windows` runs
+  them on Windows.
 - Type check: `uv run python -m pyright`
 - Linter: `uv run ruff check` and `uv run ruff format --check`
 
@@ -37,7 +43,8 @@ start programs in `.venv/Scripts`. Install Python 3.12 from python.org and use t
 - `outputs/`: light output modules and OSC profiles
 - `config/`: YAML configuration
 - `ui/`: PySide6 user interface; all texts in `ui/translations/en.json` and `de.json`
-- `tools/`: helper programs
+- `tools/`: helper programs; `tools/stage/` is the simulated stage. `geometry.py` and `simulation.py` there
+  work without a window and are the base for automatic end-to-end tests.
 
 ## Project rules
 
