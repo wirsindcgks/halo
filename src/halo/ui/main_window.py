@@ -178,8 +178,9 @@ class MainWindow(QMainWindow):
         for head in self.config.heads:
             action = self.calibration_menu.addAction(f"{head.name}…")
             action.triggered.connect(partial(self.calibrate, head.name))
-        if self.config.advanced != self._advanced:
-            self._advanced = self.config.advanced
+        self.engine.set_advanced(self.config.advanced)
+        old, self._advanced = self._advanced, self.config.advanced
+        if replace(old, smoothing=self._advanced.smoothing) != self._advanced:
             self._worker.set_detector(partial(self._load_detector))
         source = self.config.video
         if source == self._source:

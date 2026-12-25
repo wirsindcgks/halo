@@ -11,7 +11,8 @@ from halo.core.calibration import CalibrationError, Interpolator
 from halo.core.control import Aim, HeadControl
 from halo.core.devices import MovingHead
 from halo.core.interfaces import LightOutput, Person
-from halo.core.settings import WashSettings
+from halo.core.settings import AdvancedSettings, WashSettings
+from halo.core.smoothing import MotionFilter
 
 UPDATES_PER_SECOND = 40
 _AT_ONCE = WashSettings(wait_time=0.0, fade_in=0.0, fade_out=0.0)
@@ -37,6 +38,8 @@ class _Head:
         self.control = HeadControl(head.name, output, head.settings)
         self.position: tuple[float, float] | None = None
         self.person: int | None = None
+        self.motion: MotionFilter | None = None
+        """The motion of the person."""
         self.configure(head)
 
     def configure(self, head: MovingHead) -> None:
@@ -63,6 +66,8 @@ class Engine:
         self._output = output
         self._heads: dict[str, _Head] = {}
         self._persons: dict[int, Person] = {}
+        self._seen_at = 0.0
+        self._advanced = AdvancedSettings()
         self._lock = threading.RLock()
 
     def set_heads(self, heads: Iterable[MovingHead]) -> None:
@@ -80,6 +85,11 @@ class Engine:
                 removed.control.settings = _AT_ONCE
                 removed.control.disengage()
                 removed.control.update(time.perf_counter())
+
+    def set_advanced(self, settings: AdvancedSettings) -> None:
+        """Applies to persons who are chosen from now on."""
+        with self._lock:
+            self._advanced = settings
 
     def status(self, name: str) -> HeadStatus:
         with self._lock:
@@ -143,14 +153,11 @@ class Engine:
         """Take over the persons found in the frame with this time stamp."""
         with self._lock:
             self._persons = {person.id: person for person in persons}
+            self._seen_at = timestamp
             for entry in self._heads.values():
                 person = self._persons.get(entry.person or 0)
-                if person is None or not entry.control.is_active:
-                    continue
-                aim = entry.aim_at(person.x, person.y)
-                if aim is not None:
-                    entry.position = (person.x, person.y)
-                    entry.control.track(aim)
+                if person is not None and entry.motion is not None:
+                    entry.motion.see(person.x, person.y, timestamp)
 
     def _start(self, entry: _Head, x: float, y: float, person: int | None) -> bool:
         aim = entry.aim_at(x, y)
@@ -158,19 +165,34 @@ class Engine:
             return False
         entry.position = (x, y)
         entry.person = person
+        entry.motion = None
+        if person is not None:
+            entry.motion = MotionFilter(self._advanced.smoothing)
+            entry.motion.see(x, y, self._seen_at)
         entry.control.go_to(aim)
         return True
 
     def switch_off(self, name: str) -> None:
         with self._lock:
             self._heads[name].person = None
+            self._heads[name].motion = None
             self._heads[name].control.switch_off()
 
     def update(self, now: float) -> None:
         """Send the values of all moving heads for this moment."""
         with self._lock:
             for entry in self._heads.values():
+                self._follow_motion(entry, now)
                 entry.control.update(now)
+
+    def _follow_motion(self, entry: _Head, now: float) -> None:
+        if entry.motion is None or not entry.control.is_active:
+            return
+        position = entry.motion.move(now)
+        aim = entry.aim_at(*position)
+        if aim is not None:
+            entry.position = position
+            entry.control.track(aim)
 
 
 class ControlLoop:

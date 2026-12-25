@@ -135,9 +135,10 @@ def test_wash_follows_the_chosen_person() -> None:
     run(engine)
     assert last_pan(output, "A") == pytest.approx(30)
     assert engine.status("A").person == 1
-    engine.see([seen(2, 0.7), seen(1, 0.4)], next(CLOCK))
-    run(engine)
-    assert last_pan(output, "A") == pytest.approx(40)
+    for _ in range(80):
+        engine.see([seen(2, 0.7), seen(1, 0.4)], next(CLOCK))
+        run(engine, 1)
+    assert last_pan(output, "A") == pytest.approx(40, abs=0.5)
 
 
 def test_two_washes_follow_the_same_or_different_persons() -> None:
@@ -174,6 +175,22 @@ def test_choosing_the_same_person_again_changes_nothing() -> None:
     before = len(output.sent)
     run(engine)
     assert all(values.dimmer == 1 for _, values in output.sent[before:])
+
+
+def test_wash_moves_evenly_between_the_camera_frames() -> None:
+    engine, output = make_engine(B)
+    engine.engage("B")
+    start = next(CLOCK)
+    engine.see([seen(1, 0.2)], start)
+    engine.follow("B", 1)
+    for step in range(1, 121):  # 3 s with a detection in every 4th step
+        now = start + step / 40
+        if step % 4 == 0:
+            engine.see([seen(1, 0.2 + 0.15 * step / 40)], now)
+        engine.update(now)
+    pans = [values.pan for _, values in output.sent[-40:]]
+    steps = [later - earlier for earlier, later in pairwise(pans)]
+    assert steps == pytest.approx([100 * 0.15 / 40] * 39, rel=0.1)
 
 
 def test_position_ends_following() -> None:
