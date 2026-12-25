@@ -100,6 +100,11 @@ class DetectorError(Exception):
 class PersonDetector(ABC):
     """Creating a module loads its model or raises `DetectorError`."""
 
+    hardware: str = ""
+    """What the detection runs on, for the user interface."""
+    fallback: str = ""
+    """Why it does not run on the wanted hardware but on the CPU."""
+
     @abstractmethod
     def detect(self, frame: Frame) -> list[Detection]:
         """Return the persons in the frame. May take long; do not call it in the user interface

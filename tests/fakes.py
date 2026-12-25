@@ -31,6 +31,7 @@ class FakePersonDetector(PersonDetector):
 
     def __init__(self, detections: Iterable[Detection]) -> None:
         self._detections = list(detections)
+        self.hardware = "FAKE"
 
     def detect(self, frame: Frame) -> list[Detection]:
         return list(self._detections)

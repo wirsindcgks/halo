@@ -190,7 +190,10 @@ class MainWindow(QMainWindow):
             action.triggered.connect(partial(self.calibrate, head.name))
         self.engine.set_advanced(self.config.advanced)
         old, self._advanced = self._advanced, self.config.advanced
-        if (old.model, old.resolution) != (self._advanced.model, self._advanced.resolution):
+        new = self._advanced
+        if (old.model, old.resolution, old.acceleration) != (
+            *(new.model, new.resolution, new.acceleration),
+        ):
             self._worker.set_detector(partial(self._load_detector))
         source = self.config.video
         if source == self._source:
@@ -230,11 +233,14 @@ class MainWindow(QMainWindow):
         is_fresh = time.perf_counter() - timestamp < SHOW_PERSONS
         self.video.show_persons(persons if is_fresh and self._reader is not None else [])
         text = ""
+        detector = self._worker.detector
         if self._reader is not None:
             if self._worker.state is WorkerState.LOADING:
                 text = self._text("detection.loading")
             elif self._worker.state is WorkerState.FAILED:
                 text = self._text("detection.failed", problem=self._worker.problem)
+            elif detector is not None and detector.fallback:
+                text = self._text("detection.fallback", problem=detector.fallback)
         is_live = self._reader is not None and self._reader.state is ReaderState.LIVE
         is_running = is_live and self._worker.state is WorkerState.RUNNING
         rate = self._worker.rate
@@ -245,7 +251,9 @@ class MainWindow(QMainWindow):
             else None
         )
         is_slow = self._slow_since is not None and time.perf_counter() - self._slow_since > 1
-        self._operation.show_detection_rate(rate, is_slow)
+        self._operation.show_detection_rate(
+            rate, is_slow, detector.hardware if is_running and detector is not None else ""
+        )
         self._operation.message.setText(text)
         self._operation.message.setVisible(bool(text))
 

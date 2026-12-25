@@ -116,6 +116,13 @@
   "advanced.model_small": "Klein",
   "advanced.model_medium": "Mittel (am zuverlässigsten)",
   "advanced.resolution": "Auflösung der Erkennung",
-  "advanced.note": "Ist die Erkennung zu langsam, ein kleineres Modell oder eine niedrigere Auflösung wählen. Ein neues Modell wird einmalig heruntergeladen. Ein Wechsel von Modell oder Auflösung unterbricht die Erkennung für einige Sekunden.",
-  "advanced.reset": "Startwerte wiederherstellen"
+  "advanced.note": "Ist die Erkennung zu langsam, ein kleineres Modell oder eine niedrigere Auflösung wählen. Ein neues Modell wird einmalig heruntergeladen. Ein Wechsel von Modell, Auflösung oder Hardware unterbricht die Erkennung für einige Sekunden, beim ersten Mal mit OpenVINO etwa eine halbe Minute.",
+  "advanced.reset": "Startwerte wiederherstellen",
+  "advanced.acceleration": "Hardware der Erkennung",
+  "advanced.acceleration_auto": "Automatisch (beste vorhandene)",
+  "advanced.acceleration_cpu": "CPU",
+  "advanced.acceleration_cuda": "NVIDIA-Grafikkarte (CUDA)",
+  "advanced.acceleration_mps": "Apple-Chip (MPS)",
+  "advanced.acceleration_openvino": "Intel (OpenVINO)",
+  "detection.fallback": "Die Personenerkennung läuft auf der CPU, weil die gewählte Hardware nicht funktioniert. ({problem})"
 }

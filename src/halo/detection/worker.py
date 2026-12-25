@@ -38,6 +38,8 @@ class DetectionWorker:
         self._closing = False
         self._finished: deque[float] = deque(maxlen=200)
         self.problem = ""
+        self.detector: PersonDetector | None = None
+        """The one in use, for its `hardware` and `fallback`."""
         # A daemon, because loading a model cannot be interrupted.
         self._thread = threading.Thread(target=self._run, name="detection", daemon=True)
         self._thread.start()
@@ -64,7 +66,6 @@ class DetectionWorker:
         self._thread.join(timeout=1)
 
     def _run(self) -> None:
-        detector: PersonDetector | None = None
         loaded = None
         last: Frame | None = None
         while not self._closing:
@@ -80,14 +81,14 @@ class DetectionWorker:
                 loaded = self._load
                 self._state = WorkerState.LOADING
                 try:
-                    detector = loaded()
+                    self.detector = loaded()
                 except DetectorError as error:
-                    detector = None
+                    self.detector = None
                     self._fail(error)
-            if detector is None:
+            if self.detector is None:
                 continue
             try:
-                persons = detector.detect(frame)
+                persons = self.detector.detect(frame)
                 self._finished.append(time.perf_counter())
                 if reader is self._reader:  # else the camera has changed meanwhile
                     self._on_result(frame, persons)
