@@ -1,5 +1,6 @@
 """The main window."""
 
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from functools import partial
@@ -14,8 +15,10 @@ from halo.config.schema import ConfigError
 from halo.config.store import BrokenFileError, ConfigStore
 from halo.core.devices import MovingHead
 from halo.core.engine import ControlLoop, Engine
-from halo.core.interfaces import LightOutput
-from halo.core.settings import SourceKind, VideoSource
+from halo.core.interfaces import Detection, Frame, LightOutput, PersonDetector
+from halo.core.settings import AdvancedSettings, SourceKind, VideoSource
+from halo.detection.worker import DetectionWorker, WorkerState
+from halo.detection.yolo import YoloDetector
 from halo.inputs.opencv import OpenCvInput
 from halo.inputs.reader import FrameReader, ReaderState
 from halo.outputs.osc import OscOutput
@@ -27,6 +30,8 @@ from halo.ui.operation_view import OperationView
 from halo.ui.source_dialog import SourceDialog
 from halo.ui.wash_dialog import WashDialog
 
+SHOW_PERSONS = 1.0
+"""How long the marks of the last detection stay in the picture, in seconds."""
 REFRESH_MS = 15
 """Fast enough to show each camera frame soon after it arrives."""
 
@@ -41,6 +46,7 @@ class MainWindow(QMainWindow):
         translator: Translator,
         store: ConfigStore,
         make_output: Callable[[Mapping[str, OscProfile]], LightOutput] = _osc_output,
+        make_detector: Callable[[AdvancedSettings, Path], PersonDetector] = YoloDetector,
     ) -> None:
         super().__init__()
         self._translator = translator
@@ -82,6 +88,10 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self._operation)
         self._control = ControlLoop(self.engine.update)
         self._closing = False
+        self._make_detector = make_detector
+        self._detected: tuple[float, list[Detection]] = (0.0, [])
+        self._advanced: AdvancedSettings = self.config.advanced
+        self._worker = DetectionWorker(self._load_detector, self._take_persons)
         self._calibration: CalibrationWindow | None = None
         self._apply_config()
 
@@ -118,6 +128,7 @@ class MainWindow(QMainWindow):
             self._calibration.view.show_frame(None if self._reader is None else self._reader.latest)
         self._operation.refresh()
         self._lock_setup(not self.engine.all_released)
+        self._show_detection()
         address = self._source.shown_address
         if self._reader is None:
             self.video.show_frame(None)
@@ -151,6 +162,7 @@ class MainWindow(QMainWindow):
         self._control.close()
         if self._reader is not None:
             self._reader.close()
+        self._worker.close()
         self._output.close()
         super().closeEvent(event)
 
@@ -164,6 +176,9 @@ class MainWindow(QMainWindow):
         for head in self.config.heads:
             action = self.calibration_menu.addAction(f"{head.name}…")
             action.triggered.connect(partial(self.calibrate, head.name))
+        if self.config.advanced != self._advanced:
+            self._advanced = self.config.advanced
+            self._worker.set_detector(partial(self._load_detector))
         source = self.config.video
         if source == self._source:
             return
@@ -172,6 +187,33 @@ class MainWindow(QMainWindow):
             self._reader.close()
         no_camera = source.kind is SourceKind.NONE
         self._reader = None if no_camera else FrameReader(lambda: OpenCvInput(source))
+        self._worker.set_reader(self._reader)
+        self._detected = (0.0, [])
+
+    def _load_detector(self) -> PersonDetector:
+        """Runs in the thread of the worker."""
+        return self._make_detector(self._advanced, self._store.model_directory)
+
+    def _take_persons(self, frame: Frame, persons: list[Detection]) -> None:
+        """Runs in the thread of the worker."""
+        self._detected = (frame.timestamp, persons)
+
+    @property
+    def detection_message(self) -> str:
+        return self._operation.message.text()
+
+    def _show_detection(self) -> None:
+        timestamp, persons = self._detected
+        is_fresh = time.perf_counter() - timestamp < SHOW_PERSONS
+        self.video.show_persons(persons if is_fresh else [])
+        text = ""
+        if self._reader is not None:
+            if self._worker.state is WorkerState.LOADING:
+                text = self._text("detection.loading")
+            elif self._worker.state is WorkerState.FAILED:
+                text = self._text("detection.failed", problem=self._worker.problem)
+        self._operation.message.setText(text)
+        self._operation.message.setVisible(bool(text))
 
     def _choose_source(self) -> None:
         dialog = SourceDialog(self._translator, self.config.video, self)

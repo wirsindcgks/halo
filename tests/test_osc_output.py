@@ -146,13 +146,13 @@ def test_missing_target_does_not_stop_the_program(receiver: Receiver) -> None:
     used = profile(receiver)
     receiver.close()
     output = OscOutput({"Test": used}, [head(used), MovingHead("Lost", profile="gone")])
-    start = time.monotonic()
+    start = time.perf_counter()
     for _ in range(20):
         output.send("Wash left", VALUES)
         output.send("Lost", VALUES)
         output.send("unknown", VALUES)
         output.release("unknown")
-    assert time.monotonic() - start < 0.5
+    assert time.perf_counter() - start < 0.5
     output.close()
 
 

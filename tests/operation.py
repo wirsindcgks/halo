@@ -12,8 +12,8 @@ from PySide6.QtTest import QTest
 from halo.config.model import Config
 from halo.config.store import ConfigStore
 from halo.core.devices import CalibrationPoint, MovingHead
-from halo.core.interfaces import Frame
-from halo.core.settings import WashSettings
+from halo.core.interfaces import DetectorError, Frame, PersonDetector
+from halo.core.settings import AdvancedSettings, WashSettings
 from halo.ui.device_bar import HeadCard
 from halo.ui.i18n import Translator
 from halo.ui.main_window import MainWindow
@@ -28,12 +28,20 @@ B = MovingHead("B", points=POINTS, settings=FAST, profile="Lightkey")
 class Operator:
     def __init__(self, directory: Path, *heads: MovingHead) -> None:
         self.output = FakeLightOutput()
-        self.window = MainWindow(Translator("en"), ConfigStore(directory), lambda _: self.output)
+        self.detector: PersonDetector | None = None
+        self.window = MainWindow(
+            Translator("en"), ConfigStore(directory), lambda _: self.output, self._load
+        )
         self.window.change_config(Config(heads=heads))
         self.window.resize(1000, 700)
         self.window.show()
         self.picture = Frame(np.zeros((90, 160, 3), dtype=np.uint8), 0.0)
         self.refresh()
+
+    def _load(self, settings: AdvancedSettings, directory: Path) -> PersonDetector:
+        if self.detector is None:
+            raise DetectorError("no model here")
+        return self.detector
 
     def refresh(self) -> None:
         self.window.refresh()
@@ -50,9 +58,9 @@ class Operator:
         self.refresh()
 
     def wait_for(self, condition: Callable[[], bool]) -> None:
-        end = time.monotonic() + 3
+        end = time.perf_counter() + 3
         while not condition():
-            assert time.monotonic() < end, "timed out"
+            assert time.perf_counter() < end, "timed out"
             QTest.qWait(10)
 
     def last_pan(self, name: str) -> float | None:

@@ -4,12 +4,13 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from functools import partial
 
-from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from halo.core.devices import MovingHead
 from halo.core.engine import Engine
+from halo.core.interfaces import Detection
 from halo.ui.device_bar import DeviceBar, Mode
 from halo.ui.i18n import Translator
 from halo.ui.video_view import VideoView
@@ -30,6 +31,12 @@ class OperationVideo(VideoView):
     def __init__(self) -> None:
         super().__init__()
         self._targets: list[Target] = []
+        self.persons: list[Detection] = []
+
+    def show_persons(self, persons: list[Detection]) -> None:
+        if persons != self.persons:
+            self.persons = persons
+            self.update()
 
     def show_targets(self, targets: list[Target]) -> None:
         if targets != self._targets:
@@ -37,6 +44,10 @@ class OperationVideo(VideoView):
             self.update()
 
     def paint_overlay(self, painter: QPainter) -> None:
+        painter.setPen(QPen(QColor(120, 220, 255), 2))
+        for person in self.persons:
+            corners = (person.left, person.top), (person.right, person.bottom)
+            painter.drawRect(QRectF(*(self.to_widget(*corner) for corner in corners)))
         for target in self._targets:
             at = self.to_widget(*target.position)
             colour = QColor(240, 160, 32) if target.selected else QColor(255, 255, 255)
@@ -71,7 +82,12 @@ class OperationView(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(self.bar)
         layout.addWidget(self.video, 1)
+        self.message = QLabel()
+        """For the state of the detection."""
+        self.message.setStyleSheet("color: #e08000")
+        self.message.setWordWrap(True)
         layout.addWidget(self._hint)
+        layout.addWidget(self.message)
 
     def set_heads(self, heads: tuple[MovingHead, ...], profiles: Collection[str]) -> None:
         """Show these moving heads. The engine must already know them."""

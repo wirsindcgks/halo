@@ -69,7 +69,7 @@ class Engine:
             for removed in old.values():
                 removed.control.settings = _AT_ONCE
                 removed.control.disengage()
-                removed.control.update(time.monotonic())
+                removed.control.update(time.perf_counter())
 
     def status(self, name: str) -> HeadStatus:
         with self._lock:
@@ -148,15 +148,15 @@ class ControlLoop:
 
     def _run(self) -> None:
         interval = 1 / UPDATES_PER_SECOND
-        due = time.monotonic()
+        due = time.perf_counter()
         while not self._closing:
-            now = time.monotonic()
+            now = time.perf_counter()
             try:
                 self._update(now)
             except Exception:
                 logging.getLogger(__name__).exception("update failed")
             due += interval
-            now = time.monotonic()
+            now = time.perf_counter()
             if now > due + 2 * interval:
                 due = now  # Too late to catch up without a burst of messages.
             time.sleep(max(due - now, 0))

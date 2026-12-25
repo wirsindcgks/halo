@@ -137,4 +137,4 @@ def test_loop_updates_evenly_and_survives_an_error() -> None:
     assert len(times) == number
     # The median, because a busy computer may stall once.
     steps = [later - earlier for earlier, later in pairwise(times)]
-    assert median(steps) == pytest.approx(1 / 40, abs=0.01)
+    assert median(steps) == pytest.approx(1 / 40, abs=0.004)

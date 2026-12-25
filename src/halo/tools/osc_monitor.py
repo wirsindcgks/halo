@@ -128,7 +128,7 @@ class MonitorWindow(QMainWindow):
         if not messages:
             return
         time_text = datetime.now().strftime("%H:%M:%S.%f")[:-3]
-        now = time.monotonic()
+        now = time.perf_counter()
         lines: list[str] = []
         for message in messages:
             address = message.address
@@ -153,7 +153,7 @@ class MonitorWindow(QMainWindow):
         self._set(address, 0, address)
 
     def _show_rates(self) -> None:
-        now = time.monotonic()
+        now = time.perf_counter()
         for address in self._rows:
             self._set(address, 3, str(self._rates.rate(address, now)))
 

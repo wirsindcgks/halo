@@ -21,7 +21,9 @@ class Frame:
     image: NDArray[np.uint8]
     """Height x width x 3 colour channels in the order blue, green, red."""
     timestamp: float
-    """When the picture was received, in seconds of `time.monotonic()`."""
+    """When the picture was received, in seconds of `time.perf_counter()`.
+
+    Not `time.monotonic()`: on Windows it only changes every 16 ms."""
 
 
 @dataclass(frozen=True)
@@ -74,7 +76,13 @@ class VideoInput(ABC):
         """Release the source."""
 
 
+class DetectorError(Exception):
+    """The detection cannot be used, for example because its model is missing."""
+
+
 class PersonDetector(ABC):
+    """Creating a module loads its model or raises `DetectorError`."""
+
     @abstractmethod
     def detect(self, frame: Frame) -> list[Detection]:
         """Return the persons in the frame. May take long; do not call it in the user interface

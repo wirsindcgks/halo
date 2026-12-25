@@ -56,9 +56,9 @@ def test_missing_camera_shows_a_message_with_its_address(make_window: MakeWindow
     window = make_window()
     missing = VideoSource(SourceKind.FILE, "missing.mp4")
     window.change_config(Config(video=missing))
-    end = time.monotonic() + 5
+    end = time.perf_counter() + 5
     while "No picture from missing.mp4" not in window.video.message:
-        assert time.monotonic() < end
+        assert time.perf_counter() < end
         QTest.qWait(10)
     window.change_config(Config())
     window.refresh()
@@ -149,8 +149,8 @@ def test_closing_waits_until_all_moving_heads_are_released(make_window: MakeWind
     window.close()
     assert window.isVisible()
     assert not window.engine.all_released
-    end = time.monotonic() + 3
+    end = time.perf_counter() + 3
     while window.isVisible():
-        assert time.monotonic() < end
+        assert time.perf_counter() < end
         QTest.qWait(10)
     assert window.engine.all_released

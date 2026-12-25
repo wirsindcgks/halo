@@ -99,5 +99,7 @@
   "wash.move_dark": "Dunkel",
   "wash.move_lit": "Mit Licht",
   "wash.note": "Änderungen gelten sofort und bis Halo beendet wird.",
-  "wash.save": "Als Standardwerte speichern"
+  "wash.save": "Als Standardwerte speichern",
+  "detection.loading": "Die Personenerkennung startet…",
+  "detection.failed": "Die Personenerkennung funktioniert nicht. Positionen können weiter verwendet werden. ({problem})"
 }

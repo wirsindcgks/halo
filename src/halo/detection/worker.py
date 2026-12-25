@@ -1,0 +1,88 @@
+"""Runs the person detection in the background, always on the newest frame."""
+
+import threading
+from collections.abc import Callable
+from enum import Enum, auto
+
+from halo.core.interfaces import Detection, DetectorError, Frame, PersonDetector
+from halo.inputs.reader import FrameReader
+
+WAIT = 0.1
+"""How often the thread looks for a new reader or the end of the program, in seconds."""
+
+
+class WorkerState(Enum):
+    WAITING = auto()
+    """No picture yet."""
+    LOADING = auto()
+    """The model is being loaded."""
+    RUNNING = auto()
+    FAILED = auto()
+    """`problem` says why."""
+
+
+class DetectionWorker:
+    """`on_result` is called in the thread of the worker with each frame and its persons."""
+
+    def __init__(
+        self,
+        load: Callable[[], PersonDetector],
+        on_result: Callable[[Frame, list[Detection]], None],
+    ) -> None:
+        self._load = load
+        self._on_result = on_result
+        self._reader: FrameReader | None = None
+        self._state = WorkerState.WAITING
+        self._closing = False
+        self.problem = ""
+        # A daemon, because loading a model cannot be interrupted.
+        self._thread = threading.Thread(target=self._run, name="detection", daemon=True)
+        self._thread.start()
+
+    @property
+    def state(self) -> WorkerState:
+        return self._state
+
+    def set_reader(self, reader: FrameReader | None) -> None:
+        self._reader = reader
+
+    def set_detector(self, load: Callable[[], PersonDetector]) -> None:
+        """Load another model with the next picture."""
+        self._load = load
+
+    def close(self) -> None:
+        self._closing = True
+        self._thread.join(timeout=1)
+
+    def _run(self) -> None:
+        detector: PersonDetector | None = None
+        loaded = None
+        last: Frame | None = None
+        while not self._closing:
+            reader = self._reader
+            if reader is None:
+                threading.Event().wait(WAIT)
+                continue
+            frame = reader.wait_newer(last, WAIT)
+            if frame is None:
+                continue
+            last = frame
+            if loaded is not self._load:
+                loaded = self._load
+                self._state = WorkerState.LOADING
+                try:
+                    detector = loaded()
+                except DetectorError as error:
+                    detector = None
+                    self._fail(error)
+            if detector is None:
+                continue
+            try:
+                self._on_result(frame, detector.detect(frame))
+                self._state = WorkerState.RUNNING
+            except Exception as error:  # Whatever happens, position mode must go on.
+                self._fail(error)
+
+    def _fail(self, error: Exception) -> None:
+        self.problem = str(error)
+        self._state = WorkerState.FAILED

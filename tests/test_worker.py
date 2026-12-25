@@ -1,0 +1,95 @@
+import threading
+import time
+from collections.abc import Callable
+
+import numpy as np
+from fakes import FakePersonDetector, FakeVideoInput
+
+from halo.core.interfaces import Detection, DetectorError, Frame, PersonDetector
+from halo.detection.worker import DetectionWorker, WorkerState
+from halo.inputs.reader import FrameReader
+
+PERSON = Detection(0.2, 0.1, 0.4, 0.9, 0.9)
+
+
+def frames(count: int) -> list[Frame]:
+    return [Frame(np.full((4, 6, 3), i, dtype=np.uint8), float(i)) for i in range(count)]
+
+
+def wait_for(condition: Callable[[], bool]) -> None:
+    end = time.perf_counter() + 3
+    while not condition():
+        assert time.perf_counter() < end, "timed out"
+        time.sleep(0.005)
+
+
+def test_persons_are_reported_with_their_frame() -> None:
+    results: list[tuple[float, list[Detection]]] = []
+    worker = DetectionWorker(
+        lambda: FakePersonDetector([PERSON]),
+        lambda frame, found: results.append((frame.timestamp, found)),
+    )
+    worker.set_reader(FrameReader(lambda: FakeVideoInput(frames(1))))
+    wait_for(lambda: bool(results))
+    assert results == [(0.0, [PERSON])]
+    assert worker.state is WorkerState.RUNNING
+    worker.close()
+
+
+def test_model_is_not_loaded_before_the_first_picture() -> None:
+    loaded = threading.Event()
+
+    def load() -> PersonDetector:
+        loaded.set()
+        return FakePersonDetector([])
+
+    worker = DetectionWorker(load, lambda frame, found: None)
+    assert not loaded.wait(0.15)
+    worker.set_reader(FrameReader(lambda: FakeVideoInput(frames(1))))
+    assert loaded.wait(3)
+    worker.close()
+
+
+def test_missing_model_is_reported() -> None:
+    def load() -> PersonDetector:
+        raise DetectorError("no model")
+
+    worker = DetectionWorker(load, lambda frame, found: None)
+    worker.set_reader(FrameReader(lambda: FakeVideoInput(frames(1))))
+    wait_for(lambda: worker.state is WorkerState.FAILED)
+    assert worker.problem == "no model"
+    worker.close()
+
+
+def test_failing_detection_is_reported_and_recovers() -> None:
+    fail = True
+
+    class Unsteady(PersonDetector):
+        def detect(self, frame: Frame) -> list[Detection]:
+            if fail:
+                raise RuntimeError("out of memory")
+            return [PERSON]
+
+    results: list[list[Detection]] = []
+    worker = DetectionWorker(Unsteady, lambda frame, found: results.append(found))
+    worker.set_reader(FrameReader(lambda: FakeVideoInput(frames(1))))
+    wait_for(lambda: worker.state is WorkerState.FAILED)
+    assert "out of memory" in worker.problem
+    fail = False
+    worker.set_reader(FrameReader(lambda: FakeVideoInput(frames(1))))
+    wait_for(lambda: worker.state is WorkerState.RUNNING)
+    assert results == [[PERSON]]
+    worker.close()
+
+
+def test_new_detector_replaces_the_old_one() -> None:
+    results: list[list[Detection]] = []
+    worker = DetectionWorker(
+        lambda: FakePersonDetector([]), lambda frame, found: results.append(found)
+    )
+    worker.set_reader(FrameReader(lambda: FakeVideoInput(frames(1))))
+    wait_for(lambda: results == [[]])
+    worker.set_detector(lambda: FakePersonDetector([PERSON]))
+    worker.set_reader(FrameReader(lambda: FakeVideoInput(frames(1))))
+    wait_for(lambda: results == [[], [PERSON]])
+    worker.close()
