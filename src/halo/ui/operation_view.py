@@ -1,5 +1,6 @@
 """The main view during operation: the device bar above the camera picture."""
 
+import math
 from collections.abc import Collection
 from dataclasses import dataclass
 from functools import partial
@@ -10,7 +11,7 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from halo.core.devices import MovingHead
 from halo.core.engine import Engine
-from halo.core.interfaces import Detection
+from halo.core.interfaces import Person
 from halo.ui.device_bar import DeviceBar, Mode
 from halo.ui.i18n import Translator
 from halo.ui.video_view import VideoView
@@ -31,9 +32,20 @@ class OperationVideo(VideoView):
     def __init__(self) -> None:
         super().__init__()
         self._targets: list[Target] = []
-        self.persons: list[Detection] = []
+        self.persons: list[Person] = []
+        self.followed: set[int] = set()
 
-    def show_persons(self, persons: list[Detection]) -> None:
+    def person_at(self, x: float, y: float) -> Person | None:
+        """The person whose box contains the position; with several, the one with the closest
+        centre."""
+        hits = [
+            p
+            for p in self.persons
+            if p.box.left <= x <= p.box.right and p.box.top <= y <= p.box.bottom
+        ]
+        return min(hits, key=lambda p: math.dist((p.x, p.y), (x, y)), default=None)
+
+    def show_persons(self, persons: list[Person]) -> None:
         if persons != self.persons:
             self.persons = persons
             self.update()
@@ -44,9 +56,12 @@ class OperationVideo(VideoView):
             self.update()
 
     def paint_overlay(self, painter: QPainter) -> None:
-        painter.setPen(QPen(QColor(120, 220, 255), 2))
         for person in self.persons:
-            corners = (person.left, person.top), (person.right, person.bottom)
+            box = person.box
+            is_followed = person.id in self.followed
+            colour = QColor(240, 160, 32) if is_followed else QColor(120, 220, 255)
+            painter.setPen(QPen(colour, 4 if is_followed else 2))
+            corners = (box.left, box.top), (box.right, box.bottom)
             painter.drawRect(QRectF(*(self.to_widget(*corner) for corner in corners)))
         for target in self._targets:
             at = self.to_widget(*target.position)
@@ -109,6 +124,7 @@ class OperationView(QWidget):
     def refresh(self) -> None:
         """Show the current state of the engine."""
         targets: list[Target] = []
+        followed: set[int] = set()
         for name, card in self.bar.cards.items():
             status = self._engine.status(name)
             if name in self._active and not status.active:
@@ -122,13 +138,17 @@ class OperationView(QWidget):
             card.show_status(
                 status, self._problem(name, status.problem), selected, self._modes.get(name)
             )
+            if status.person is not None:
+                followed.add(status.person)
             if status.position is not None:
                 targets.append(Target(name, status.position, selected))
         self.video.show_targets(targets)
+        self.video.followed = followed
         selected_head = self._heads.get(self._selected or "")
         self.video.show_area(() if selected_head is None else selected_head.area)
         mode = self._modes.get(self._selected or "")
-        self._hint.setText(self._text("main.hint_position") if mode is Mode.POSITION else "")
+        hints = {Mode.POSITION: "main.hint_position", Mode.PERSON: "main.hint_person"}
+        self._hint.setText("" if mode is None else self._text(hints[mode]))
 
     def _problem(self, name: str, calibration: str) -> str:
         if self._heads[name].profile not in self._profiles:
@@ -159,6 +179,12 @@ class OperationView(QWidget):
 
     def _click(self, x: float, y: float) -> None:
         name = self._selected
-        if name is not None and self._modes.get(name) is Mode.POSITION:
+        if name is None or name not in self._modes:
+            return
+        if self._modes[name] is Mode.POSITION:
             self._engine.go_to(name, x, y)
-            self.refresh()
+        else:
+            person = self.video.person_at(x, y)
+            if person is not None:
+                self._engine.follow(name, person.id)
+        self.refresh()

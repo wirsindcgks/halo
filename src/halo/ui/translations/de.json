@@ -101,5 +101,6 @@
   "wash.note": "Änderungen gelten sofort und bis Halo beendet wird.",
   "wash.save": "Als Standardwerte speichern",
   "detection.loading": "Die Personenerkennung startet…",
-  "detection.failed": "Die Personenerkennung funktioniert nicht. Positionen können weiter verwendet werden. ({problem})"
+  "detection.failed": "Die Personenerkennung funktioniert nicht. Positionen können weiter verwendet werden. ({problem})",
+  "main.hint_person": "Die Person anklicken, der gefolgt werden soll. Bei einer Verwechslung eine andere Person anklicken."
 }

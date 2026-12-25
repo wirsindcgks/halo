@@ -175,6 +175,36 @@ def test_positions_are_ignored_while_disengaging() -> None:
     assert rig.output.released == ["A"]
 
 
+def test_target_can_move_while_the_wash_is_dark_or_lit() -> None:
+    rig = Rig()
+    rig.head.engage()
+    rig.head.go_to(LEFT)
+    rig.run(0.2)
+    rig.head.track(RIGHT)
+    assert rig.run(0.1) == [(RIGHT, 0)]
+    rig.run(1)
+    rig.head.track(LEFT)
+    assert rig.run(0.1) == [(LEFT, 0.8)]
+
+
+def test_moving_target_counts_for_the_next_position_during_the_fade_out() -> None:
+    rig = Rig().lit()
+    rig.head.go_to(RIGHT)
+    rig.run(0.1)
+    moved: Aim = (31.0, 12.0, 16.0)
+    rig.head.track(moved)
+    sent = rig.run(0.3)
+    assert sent[0] == (LEFT, 0)
+    assert sent[1] == (moved, 0)
+
+
+def test_moving_target_does_not_light_a_dark_wash() -> None:
+    rig = Rig()
+    rig.head.engage()
+    rig.head.track(LEFT)
+    assert rig.run(0.5) == []
+
+
 def test_changed_settings_apply_at_once() -> None:
     rig = Rig().lit()
     rig.head.settings = replace(SETTINGS, max_brightness=0.3)

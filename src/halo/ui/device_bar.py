@@ -123,7 +123,7 @@ class HeadCard(QFrame):
             button.setVisible(not status.active)
             button.setChecked(mode is own_mode)
         self.position_button.setEnabled(status.engaged)
-        self.person_button.setEnabled(False)
+        self.person_button.setEnabled(status.engaged)
         self.off_button.setVisible(status.active)
 
 

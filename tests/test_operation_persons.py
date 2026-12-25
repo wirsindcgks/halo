@@ -56,3 +56,35 @@ def test_marks_disappear_without_a_camera(make: Make, video: VideoSource) -> Non
     play(operator, VideoSource())
     operator.refresh()
     assert operator.window.video.persons == []
+
+
+def follow(operator: Operator, name: str, person: Detection) -> None:
+    operator.card(name).engage_button.click()
+    operator.card(name).person_button.click()
+    operator.click((person.left + person.right) / 2, 0.3)
+
+
+def test_click_on_a_person_follows_them(make: Make, video: VideoSource) -> None:
+    operator = make(A)
+    operator.detector = FakePersonDetector([LEFT, RIGHT])
+    play(operator, video)
+    operator.wait_for(lambda: len(operator.window.video.persons) == 2)
+    follow(operator, "A", RIGHT)
+    operator.wait_for(lambda: operator.last_pan("A") == pytest.approx(70, abs=1))
+    status = operator.window.engine.status("A")
+    [followed] = [p for p in operator.window.video.persons if p.id == status.person]
+    assert followed.box == RIGHT
+    assert operator.window.video.followed == {followed.id}
+    operator.click(0.3, 0.3)  # the other person
+    operator.wait_for(lambda: operator.last_pan("A") == pytest.approx(30, abs=1))
+
+
+def test_click_beside_the_persons_is_ignored(make: Make, video: VideoSource) -> None:
+    operator = make(A)
+    operator.detector = FakePersonDetector([LEFT])
+    play(operator, video)
+    operator.wait_for(lambda: len(operator.window.video.persons) == 1)
+    operator.card("A").engage_button.click()
+    operator.card("A").person_button.click()
+    operator.click(0.5, 0.5)
+    assert not operator.window.engine.status("A").active

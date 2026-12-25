@@ -8,6 +8,7 @@ from fakes import FakeLightOutput
 
 from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.engine import ControlLoop, Engine
+from halo.core.interfaces import Detection, Person
 from halo.core.settings import WashSettings
 
 FAST = WashSettings(wait_time=0, fade_in=0, fade_out=0)
@@ -116,6 +117,91 @@ def test_all_moving_heads_can_be_released() -> None:
     run(engine)
     assert engine.all_released
     assert sorted(output.released) == ["A", "B"]
+
+
+def seen(number: int, x: float, y: float = 0.5) -> Person:
+    return Person(number, Detection(x - 0.05, y - 0.2, x + 0.05, y + 0.2, 0.9))
+
+
+def last_pan(output: FakeLightOutput, name: str) -> float:
+    return next(values.pan for device, values in reversed(output.sent) if device == name)
+
+
+def test_wash_follows_the_chosen_person() -> None:
+    engine, output = make_engine()
+    engine.engage("A")
+    engine.see([seen(1, 0.3), seen(2, 0.7)], next(CLOCK))
+    assert engine.follow("A", 1)
+    run(engine)
+    assert last_pan(output, "A") == pytest.approx(30)
+    assert engine.status("A").person == 1
+    engine.see([seen(2, 0.7), seen(1, 0.4)], next(CLOCK))
+    run(engine)
+    assert last_pan(output, "A") == pytest.approx(40)
+
+
+def test_two_washes_follow_the_same_or_different_persons() -> None:
+    engine, output = make_engine()
+    engine.see([seen(1, 0.3), seen(2, 0.7)], next(CLOCK))
+    for name in ("A", "B"):
+        engine.engage(name)
+        assert engine.follow(name, 1)
+    run(engine)
+    assert last_pan(output, "A") == last_pan(output, "B") == pytest.approx(30)
+    assert engine.follow("B", 2)
+    run(engine)
+    assert last_pan(output, "A") == pytest.approx(30)
+    assert last_pan(output, "B") == pytest.approx(70)
+
+
+def test_person_who_is_unknown_or_outside_the_area_cannot_be_followed() -> None:
+    engine, output = make_engine()
+    engine.engage("A")
+    engine.see([seen(1, 0.1)], next(CLOCK))
+    assert not engine.follow("A", 1)
+    assert not engine.follow("A", 5)
+    run(engine)
+    assert output.sent == []
+
+
+def test_choosing_the_same_person_again_changes_nothing() -> None:
+    engine, output = make_engine()
+    engine.engage("A")
+    engine.see([seen(1, 0.3)], next(CLOCK))
+    engine.follow("A", 1)
+    run(engine)
+    engine.follow("A", 1)
+    before = len(output.sent)
+    run(engine)
+    assert all(values.dimmer == 1 for _, values in output.sent[before:])
+
+
+def test_position_ends_following() -> None:
+    engine, output = make_engine()
+    engine.engage("A")
+    engine.see([seen(1, 0.3)], next(CLOCK))
+    engine.follow("A", 1)
+    run(engine)
+    engine.go_to("A", 0.6, 0.5)
+    engine.see([seen(1, 0.4)], next(CLOCK))
+    run(engine)
+    assert last_pan(output, "A") == pytest.approx(60)
+    assert engine.status("A").person is None
+
+
+def test_switched_off_wash_does_not_follow_any_more() -> None:
+    engine, output = make_engine()
+    engine.engage("A")
+    engine.see([seen(1, 0.3)], next(CLOCK))
+    engine.follow("A", 1)
+    run(engine)
+    engine.switch_off("A")
+    run(engine)
+    number = len(output.sent)
+    engine.see([seen(1, 0.4)], next(CLOCK))
+    run(engine)
+    assert len(output.sent) == number
+    assert engine.status("A").person is None
 
 
 def paced_steps(oversleep: Iterator[float], number: int) -> list[float]:

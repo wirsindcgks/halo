@@ -101,5 +101,6 @@
   "wash.note": "Changes apply at once and until Halo is closed.",
   "wash.save": "Store as default values",
   "detection.loading": "The person detection is starting…",
-  "detection.failed": "The person detection does not work. Positions can still be used. ({problem})"
+  "detection.failed": "The person detection does not work. Positions can still be used. ({problem})",
+  "main.hint_person": "Click the person to follow. Click another person to correct a mix-up."
 }
