@@ -121,6 +121,7 @@ def test_rate_is_shown_with_a_warning_when_it_is_too_low(
     operator.window.change_config(replace(operator.window.config, advanced=advanced, video=video))
     status = operator.window.detection_status
     operator.wait_for(lambda: any(digit in status.text() for digit in "123456789"))
+    operator.window.resize(640, 480)  # The warning must also fit into a small window.
     QTest.qWait(1200)
     operator.window.refresh()
     assert status.isVisible()

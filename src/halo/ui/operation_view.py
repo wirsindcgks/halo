@@ -16,7 +16,7 @@ from PySide6.QtGui import (
     QPolygonF,
     QShortcut,
 )
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from halo.core.devices import MovingHead
 from halo.core.engine import Engine
@@ -142,7 +142,7 @@ class OperationView(QWidget):
         self.hint.setStyleSheet(f"color: {MUTED}; padding: 6px 10px")
         self.hint.setMinimumWidth(1)  # A long text must not make the window wider.
         self.detection_status = QLabel()
-        """The rate of the detection. The main window puts it into the toolbar."""
+        """The rate of the detection. Not in the toolbar, which hides what does not fit."""
         self.message = QLabel()
         """For the state of the detection."""
         self.message.setStyleSheet(f"color: {WARNING}; padding: 0 10px 6px 10px")
@@ -151,7 +151,10 @@ class OperationView(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self.video, 1)
-        layout.addWidget(self.hint)
+        bottom = QHBoxLayout()
+        bottom.addWidget(self.hint, 1)
+        bottom.addWidget(self.detection_status)
+        layout.addLayout(bottom)
         layout.addWidget(self.message)
         for index in range(SHORTCUTS):
             shortcut = QShortcut(QKeySequence(Qt.Key.Key_1 + index), self)

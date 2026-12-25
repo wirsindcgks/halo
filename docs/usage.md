@@ -63,7 +63,7 @@ they are; washes that follow a person fade out. Halo connects to the camera agai
 ## 5. Adjust the detection
 
 **Advanced settings** in the menu at the top left has the smoothing, the loss time, and the model, resolution and hardware of the
-detection. 20 detections per second or more are good. Below 12, a warning appears at the top right: choose
+detection. 20 detections per second or more are good. Below 12, a warning appears at the bottom right: choose
 a smaller model or a lower resolution then. A larger model mixes up fewer people, if the computer is fast
 enough for it.
 

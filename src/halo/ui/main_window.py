@@ -160,7 +160,6 @@ class MainWindow(QMainWindow):
         self.arrange_action.setCheckable(True)
         self.arrange_action.setToolTip(self._text("main.hint_arrange"))
         self.arrange_action.toggled.connect(self._operation.set_arranging)
-        bar.addWidget(self._operation.detection_status)
 
     @property
     def config(self) -> Config:

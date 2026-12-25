@@ -62,7 +62,7 @@ gigabytes, because PyTorch comes with the libraries for NVIDIA graphics cards.
 
 ## Faster person detection
 
-Halo chooses the best hardware it finds. The frame rate at the top right shows which one is in use, and
+Halo chooses the best hardware it finds. The frame rate at the bottom right shows which one is in use, and
 "Advanced settings" in the menu at the top left changes it.
 
 - **Without a graphics card:** install OpenVINO. It is made for Intel, but also makes other processors

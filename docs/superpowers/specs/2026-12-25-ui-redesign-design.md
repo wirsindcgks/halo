@@ -10,8 +10,8 @@ does, and the X did not say whether it switches off the light, the following or 
 
 **Look:** all windows are dark, whatever the system uses. Buttons have icons. Red is only for warnings.
 
-**Main window:** a toolbar (configuration, camera, moving heads, calibrate, arrange, detection rate), the
-camera picture in the whole rest, and one line for hints below it.
+**Main window:** a toolbar (configuration, camera, moving heads, calibrate, arrange), the camera picture in
+the whole rest, and below it one line with a hint and the detection rate.
 
 **Cards** lie on the picture. A small one has the name, the state as icon and text, and one quick button:
 engage, or light on and off. The selected one has all buttons: position, person, light, back to the lighting
