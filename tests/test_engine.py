@@ -9,7 +9,7 @@ from fakes import FakeLightOutput
 from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.engine import ControlLoop, Engine
 from halo.core.interfaces import Detection, Person
-from halo.core.settings import WashSettings
+from halo.core.settings import AdvancedSettings, WashSettings
 
 FAST = WashSettings(wait_time=0, fade_in=0, fade_out=0)
 POINTS = tuple(
@@ -135,9 +135,10 @@ def test_wash_follows_the_chosen_person() -> None:
     run(engine)
     assert last_pan(output, "A") == pytest.approx(30)
     assert engine.status("A").person == 1
-    engine.see([seen(2, 0.7), seen(1, 0.4)], next(CLOCK))
-    run(engine)
-    assert last_pan(output, "A") == pytest.approx(40)
+    for _ in range(80):
+        engine.see([seen(2, 0.7), seen(1, 0.4)], next(CLOCK))
+        run(engine, 1)
+    assert last_pan(output, "A") == pytest.approx(40, abs=0.5)
 
 
 def test_two_washes_follow_the_same_or_different_persons() -> None:
@@ -174,6 +175,95 @@ def test_choosing_the_same_person_again_changes_nothing() -> None:
     before = len(output.sent)
     run(engine)
     assert all(values.dimmer == 1 for _, values in output.sent[before:])
+
+
+def test_wash_moves_evenly_between_the_camera_frames() -> None:
+    engine, output = make_engine(B)
+    engine.engage("B")
+    start = next(CLOCK)
+    engine.see([seen(1, 0.2)], start)
+    engine.follow("B", 1)
+    for step in range(1, 121):  # 3 s with a detection in every 4th step
+        now = start + step / 40
+        if step % 4 == 0:
+            engine.see([seen(1, 0.2 + 0.15 * step / 40)], now)
+        engine.update(now)
+    pans = [values.pan for _, values in output.sent[-40:]]
+    steps = [later - earlier for earlier, later in pairwise(pans)]
+    assert steps == pytest.approx([100 * 0.15 / 40] * 39, rel=0.1)
+
+
+class Walk:
+    """A wash that follows one person, with a detection for every 4th output."""
+
+    def __init__(self, head: MovingHead, x: float, speed: float = 0.0) -> None:
+        self.engine, self.output = make_engine(head)
+        self.engine.set_advanced(AdvancedSettings(loss_time=1.0))
+        self.name = head.name
+        self.x, self.speed = x, speed
+        self.now = next(CLOCK) + 1000
+        self.engine.engage(self.name)
+        self.engine.see([seen(1, x)], self.now)
+        self.engine.follow(self.name, 1)
+
+    def go(self, seconds: float, visible: bool = True) -> list[float]:
+        """Return the dimmer values that were sent meanwhile."""
+        before = len(self.output.sent)
+        for step in range(round(seconds * 40)):
+            self.now += 1 / 40
+            self.x += self.speed / 40
+            if step % 4 == 0:
+                self.engine.see([seen(1, self.x)] if visible else [], self.now)
+            self.engine.update(self.now)
+        return [values.dimmer for _, values in self.output.sent[before:]]
+
+
+SLOW_FADE = WashSettings(wait_time=0, fade_in=0, fade_out=0.5)
+SLOW = MovingHead("S", points=POINTS, area=AREA, settings=SLOW_FADE)
+
+
+def test_short_gap_is_bridged_by_the_prediction() -> None:
+    walk = Walk(SLOW, 0.3, speed=0.15)
+    walk.go(1.5)
+    before = last_pan(walk.output, "S")
+    assert walk.go(0.5, visible=False) == [1.0] * 20
+    assert last_pan(walk.output, "S") - before == pytest.approx(100 * 0.15 * 0.32, abs=1.5)
+    assert set(walk.go(1)) == {1.0}
+    assert last_pan(walk.output, "S") == pytest.approx(100 * walk.x, abs=1.5)
+
+
+def test_long_loss_fades_out_and_ends_tracking() -> None:
+    walk = Walk(SLOW, 0.5)
+    walk.go(1)
+    assert set(walk.go(0.9, visible=False)) == {1.0}
+    fade = walk.go(1.0, visible=False)
+    assert 0 < fade[len(fade) // 2] < 1
+    assert fade[-1] == 0
+    assert 20 <= len(fade) <= 26  # 0.1 s rest of the loss time and 0.5 s fade
+    assert walk.go(1) == []  # also when the person comes back
+    status = walk.engine.status("S")
+    assert (status.engaged, status.active, status.person) == (True, False, None)
+    assert walk.output.released == []
+
+
+def test_leaving_the_area_fades_out_and_ends_tracking() -> None:
+    walk = Walk(SLOW, 0.6, speed=0.15)
+    sent = walk.go(3)
+    assert sent[-1] == 0
+    assert last_pan(walk.output, "S") == pytest.approx(80, abs=2)
+    walk.speed = -0.15
+    assert walk.go(2) == []
+    assert not walk.engine.status("S").active
+
+
+def test_wash_at_a_position_does_not_need_a_person() -> None:
+    engine, output = make_engine(B)
+    engine.engage("B")
+    engine.go_to("B", 0.5, 0.5)
+    for _ in range(100):
+        engine.see([], next(CLOCK))
+        run(engine, 1)
+    assert output.sent[-1][1].dimmer == 1
 
 
 def test_position_ends_following() -> None:

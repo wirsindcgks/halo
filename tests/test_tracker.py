@@ -75,3 +75,12 @@ def test_numbers_are_not_used_again_by_a_new_tracker() -> None:
     [first] = Tracker().update([person(0.5)], 0.0)
     [second] = Tracker().update([person(0.5)], 0.0)
     assert first.id != second.id
+
+
+def test_lost_person_is_remembered_for_the_given_time() -> None:
+    tracker = Tracker()
+    tracker.keep_lost = 4.0
+    [before] = tracker.update([person(0.5)], 0.0)
+    tracker.update([], 3.0)
+    [after] = tracker.update([person(0.5)], 3.5)
+    assert after.id == before.id

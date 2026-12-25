@@ -1,0 +1,93 @@
+"""The motion filter with generated paths: 15 noisy detections and 40 outputs per second."""
+
+from collections.abc import Callable
+
+import numpy as np
+import pytest
+from numpy.typing import NDArray
+
+from halo.core.smoothing import MotionFilter
+
+NOISE = 0.004
+DELAY = 0.08
+"""From the camera picture to the result of the detection."""
+WALK = 0.15
+"""1.5 m/s on a stage 10 m wide, in picture widths per second."""
+
+type Path = Callable[[float], float]
+
+
+def follow(path: Path, seconds: float, smoothing: float = 0.5) -> NDArray[np.float64]:
+    """Return rows with the time, the true position and the output."""
+    random = np.random.default_rng(1)
+    motion = MotionFilter(smoothing)
+    motion.see(path(0.0), 0.5, 0.0)
+    frame = 1
+    rows: list[tuple[float, float, float]] = []
+    for step in range(round(seconds * 40)):
+        now = DELAY + step / 40
+        while frame / 15 + DELAY <= now:
+            at = frame / 15
+            motion.see(path(at) + random.normal(0, NOISE), 0.5 + random.normal(0, NOISE), at)
+            frame += 1
+        x, _ = motion.move(now)
+        rows.append((now, path(now), x))
+    return np.array(rows)
+
+
+def test_standing_still_is_calm() -> None:
+    rows = follow(lambda t: 0.5, 20)[80:]
+    assert rows[:, 2].std() < 0.65 * NOISE
+    assert np.abs(np.diff(rows[:, 2])).max() < 0.002  # 2 cm on a stage 10 m wide
+
+
+def test_walking_is_even_and_without_lag() -> None:
+    rows = follow(lambda t: 0.1 + WALK * t, 5)[80:]
+    assert abs((rows[:, 2] - rows[:, 1]).mean()) < 0.006
+    assert np.abs(rows[:, 2] - rows[:, 1]).max() < 0.012
+    steps = np.diff(rows[:, 2]) * 40
+    assert steps.std() < 0.2 * WALK
+    assert steps.min() > 0
+
+
+def test_turning_round_overshoots_little() -> None:
+    def there_and_back(t: float) -> float:
+        return 0.1 + WALK * (t if t < 3 else 6 - t)
+
+    rows = follow(there_and_back, 5.5)
+    assert rows[:, 2].max() < 0.1 + WALK * 3 + 0.03
+    after = rows[rows[:, 0] > 4]
+    assert np.abs(after[:, 2] - after[:, 1]).max() < 0.02
+
+
+def test_stronger_smoothing_is_calmer_and_slower() -> None:
+    def jump(t: float) -> float:
+        return 0.3 if t < 2 else 0.4
+
+    calm = [follow(lambda t: 0.5, 20, s)[80:, 2].std() for s in (0.0, 0.5, 1.0)]
+    assert calm == sorted(calm, reverse=True)
+    reached: list[float] = []
+    for smoothing in (0.0, 0.5, 1.0):
+        rows = follow(jump, 6, smoothing)
+        reached.append(float(rows[(rows[:, 0] > 2) & (rows[:, 2] > 0.35), 0].min()))
+    assert reached == sorted(reached)
+
+
+def test_prediction_bridges_a_gap_and_comes_to_rest() -> None:
+    motion = MotionFilter(0.5)
+    for i in range(45):
+        motion.see(0.2 + WALK * i / 15, 0.5, i / 15)
+        motion.move(i / 15)
+    end = 0.2 + WALK * 44 / 15
+    x = [motion.move(44 / 15 + i / 40)[0] for i in range(1, 200)]
+    assert x[12] == pytest.approx(end + WALK * 13 / 40, abs=0.02)
+    assert x[-1] - end < 0.12
+    assert abs(x[-1] - x[-40]) < 0.001
+
+
+def test_frames_out_of_order_are_ignored() -> None:
+    motion = MotionFilter(0.5)
+    motion.see(0.5, 0.5, 1.0)
+    motion.see(0.9, 0.9, 0.9)
+    motion.see(0.9, 0.9, 1.0)
+    assert motion.move(1.0) == pytest.approx((0.5, 0.5))

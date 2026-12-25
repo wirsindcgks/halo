@@ -178,8 +178,9 @@ class MainWindow(QMainWindow):
         for head in self.config.heads:
             action = self.calibration_menu.addAction(f"{head.name}…")
             action.triggered.connect(partial(self.calibrate, head.name))
-        if self.config.advanced != self._advanced:
-            self._advanced = self.config.advanced
+        self.engine.set_advanced(self.config.advanced)
+        old, self._advanced = self._advanced, self.config.advanced
+        if (old.model, old.resolution) != (self._advanced.model, self._advanced.resolution):
             self._worker.set_detector(partial(self._load_detector))
         source = self.config.video
         if source == self._source:
@@ -199,6 +200,8 @@ class MainWindow(QMainWindow):
 
     def _take_persons(self, frame: Frame, found: list[Detection]) -> None:
         """Runs in the thread of the worker."""
+        # A person who comes back within the loss time must keep the number.
+        self._tracker.keep_lost = self._advanced.loss_time + 1
         persons = self._tracker.update(found, frame.timestamp)
         self._detected = (frame.timestamp, persons)
         self.engine.see(persons, frame.timestamp)
