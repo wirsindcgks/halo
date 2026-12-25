@@ -86,6 +86,16 @@ Halo chooses the best hardware it finds. The frame rate at the bottom right show
   The next start converts the model once, which takes about half a minute. Use `--extra openvino` with
   every later `uv sync`, too, because it is removed otherwise.
 
+- **AMD graphics cards**, also those built into the processor, need Windows 11 24H2 or newer:
+
+  ```
+  uv sync --extra amd
+  ```
+
+  The next start converts the model once. On a laptop with an AMD Ryzen 7 7730U, the built-in graphics chip
+  is about as fast as OpenVINO, but leaves most of the processor free: at a resolution of 1280 it needs 80
+  instead of 460 ms of processor time per picture. To have both, use `uv sync --extra amd --extra openvino`.
+
 - **Apple chips** are used without further steps.
 
 - **NVIDIA graphics cards** work without further steps on Linux. On Windows, replace PyTorch by the

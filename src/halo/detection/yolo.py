@@ -4,6 +4,8 @@ Ultralytics is under AGPL-3.0. No other module of Halo may depend on it.
 """
 
 import os
+import shutil
+import sys
 import tempfile
 from importlib import import_module
 from importlib.util import find_spec
@@ -22,10 +24,16 @@ DOWNLOAD_TIMEOUT = 20
 MIN_CONFIDENCE = 0.1
 """Low, because the tracker also uses unsure detections to keep a person."""
 PERSON_CLASS = 0
+WARM_UP_PICTURE = np.zeros((36, 64, 3), dtype=np.uint8)
+"""16:9, as most cameras have it."""
+AMD = 0x1002
+"""PCI number of the maker."""
+DIRECTML_PROVIDER = "DmlExecutionProvider"
 NAMES = {
     Acceleration.CPU: "CPU",
     Acceleration.CUDA: "CUDA",
     Acceleration.MPS: "MPS",
+    Acceleration.DIRECTML: "DirectML",
     Acceleration.OPENVINO: "OpenVINO",
 }
 
@@ -58,6 +66,8 @@ class YoloDetector(PersonDetector):
 
     def detect(self, frame: Frame) -> list[Detection]:
         try:
+            if self._acceleration is Acceleration.DIRECTML and self._shape != shape(frame.image):
+                self._load(np.zeros_like(frame.image))
             result = self._predict(frame.image)
         except Exception as error:
             self._fall_back(error)
@@ -74,11 +84,17 @@ class YoloDetector(PersonDetector):
         except Exception as cpu_error:
             raise DetectorError(f"{self._path}: {cpu_error}") from cpu_error
 
-    def _load(self) -> None:
+    def _load(self, picture: NDArray[np.uint8] = WARM_UP_PICTURE) -> None:
         self._model, self._device = open_model(self._path, self._acceleration)
         self.hardware = NAMES[self._acceleration]
-        # The first detection is slow, because it still prepares the model.
-        self._predict(np.zeros((64, 64, 3), dtype=np.uint8))
+        # The first detection is slow, because it still prepares the model. DirectML prepares it for
+        # the shape of this picture and needs several times as long for all others.
+        self._shape = shape(picture)
+        self._predict(picture)
+        if self._acceleration is Acceleration.DIRECTML:
+            # ONNX Runtime uses the CPU without an error when the graphics card does not work.
+            if DIRECTML_PROVIDER not in self._model.predictor.model.session.get_providers():
+                raise DetectorError("the graphics card is not used")
 
     def _predict(self, image: NDArray[np.uint8]) -> Any:
         [result] = self._model.predict(
@@ -92,9 +108,20 @@ class YoloDetector(PersonDetector):
         return result
 
 
+def shape(image: NDArray[np.uint8]) -> float:
+    """Pictures with the same ratio of the sides have the same size in the model."""
+    height, width = image.shape[:2]
+    return width / height
+
+
 def find_acceleration() -> Acceleration:
     """Return the best option this computer has."""
-    best = (Acceleration.CUDA, Acceleration.MPS, Acceleration.OPENVINO)
+    best = (
+        Acceleration.CUDA,
+        Acceleration.MPS,
+        Acceleration.DIRECTML,
+        Acceleration.OPENVINO,
+    )
     return next((option for option in best if is_available(option)), Acceleration.CPU)
 
 
@@ -106,10 +133,31 @@ def is_available(acceleration: Acceleration) -> bool:
             return torch.cuda.is_available()
         case Acceleration.MPS:
             return torch.backends.mps.is_available()
+        case Acceleration.DIRECTML:
+            return has_windows_ml() and has_amd_graphics_card()
         case Acceleration.OPENVINO:
             return find_spec("openvino") is not None
         case Acceleration.CPU | Acceleration.AUTO:
             return True
+
+
+def has_windows_ml() -> bool:
+    """Ultralytics uses Windows ML only from Windows 11 24H2 on."""
+    if sys.platform != "win32" or sys.getwindowsversion().build < 26100:
+        return False
+    return all(find_spec(name) is not None for name in ("onnx", "onnxruntime"))
+
+
+def has_amd_graphics_card() -> bool:
+    try:
+        runtime: Any = import_module("onnxruntime")
+    except ImportError:  # For example when Windows blocks it.
+        return False
+    runtime.disable_telemetry_events()
+    return any(
+        device.ep_name == DIRECTML_PROVIDER and device.device.vendor_id == AMD
+        for device in runtime.get_ep_devices()
+    )
 
 
 def open_model(path: Path, acceleration: Acceleration) -> tuple[Any, str]:
@@ -117,6 +165,9 @@ def open_model(path: Path, acceleration: Acceleration) -> tuple[Any, str]:
     if not is_available(acceleration):
         raise DetectorError("not available on this computer")
     library = import_ultralytics()
+    if acceleration is Acceleration.DIRECTML:
+        # Ultralytics has no name for this device: with Windows ML, it leaves the choice to it.
+        return library.YOLO(str(convert_to_onnx(path)), task="detect"), "cpu"
     if acceleration is not Acceleration.OPENVINO:
         return library.YOLO(str(path)), str(acceleration)
     converted = path.with_name(f"{path.stem}_openvino_model")
@@ -128,6 +179,21 @@ def open_model(path: Path, acceleration: Acceleration) -> tuple[Any, str]:
     # but is slower on them than on the CPU.
     has_gpu = any("intel" in name.lower() and "gpu" in name.lower() for name in names)
     return library.YOLO(str(converted), task="detect"), "xpu" if has_gpu else "cpu"
+
+
+def convert_to_onnx(path: Path) -> Path:
+    """Return the converted model and create it if it is missing."""
+    converted = path.with_suffix(".onnx")
+    if not converted.exists():
+        # Convert in another folder, so that a crash cannot leave half a file.
+        with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+            source = Path(shutil.copy(path, directory))
+            library = import_ultralytics()
+            library.YOLO(str(source)).export(
+                format="onnx", dynamic=True, simplify=False, verbose=False
+            )
+            source.with_suffix(".onnx").replace(converted)
+    return converted
 
 
 def import_ultralytics() -> Any:
