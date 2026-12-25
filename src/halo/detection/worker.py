@@ -78,7 +78,9 @@ class DetectionWorker:
             if detector is None:
                 continue
             try:
-                self._on_result(frame, detector.detect(frame))
+                persons = detector.detect(frame)
+                if reader is self._reader:  # else the camera has changed meanwhile
+                    self._on_result(frame, persons)
                 self._state = WorkerState.RUNNING
             except Exception as error:  # Whatever happens, position mode must go on.
                 self._fail(error)

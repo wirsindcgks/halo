@@ -205,7 +205,7 @@ class MainWindow(QMainWindow):
     def _show_detection(self) -> None:
         timestamp, persons = self._detected
         is_fresh = time.perf_counter() - timestamp < SHOW_PERSONS
-        self.video.show_persons(persons if is_fresh else [])
+        self.video.show_persons(persons if is_fresh and self._reader is not None else [])
         text = ""
         if self._reader is not None:
             if self._worker.state is WorkerState.LOADING:

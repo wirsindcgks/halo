@@ -93,3 +93,22 @@ def test_new_detector_replaces_the_old_one() -> None:
     worker.set_reader(FrameReader(lambda: FakeVideoInput(frames(1))))
     wait_for(lambda: results == [[], [PERSON]])
     worker.close()
+
+
+def test_result_of_an_old_camera_is_dropped() -> None:
+    started, go_on = threading.Event(), threading.Event()
+
+    class Slow(PersonDetector):
+        def detect(self, frame: Frame) -> list[Detection]:
+            started.set()
+            go_on.wait(3)
+            return [PERSON]
+
+    results: list[list[Detection]] = []
+    worker = DetectionWorker(Slow, lambda frame, found: results.append(found))
+    worker.set_reader(FrameReader(lambda: FakeVideoInput(frames(1))))
+    assert started.wait(3)
+    worker.set_reader(None)
+    go_on.set()
+    worker.close()
+    assert results == []
