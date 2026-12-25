@@ -28,6 +28,17 @@ class Addresses:
 
 
 @dataclass(frozen=True)
+class CalibrationPoint:
+    """Pan, tilt and zoom that light this position in the picture."""
+
+    x: float
+    y: float
+    pan: float
+    tilt: float
+    zoom: float
+
+
+@dataclass(frozen=True)
 class MovingHead:
     name: str
     pan_range: Range = (-270.0, 270.0)
@@ -38,6 +49,7 @@ class MovingHead:
     profile: str = ""
     """Name of the profile of the program that controls this moving head."""
     addresses: Addresses = field(default_factory=Addresses)
+    points: tuple[CalibrationPoint, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.name.strip():

@@ -1,6 +1,7 @@
 """The main window."""
 
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
@@ -14,7 +15,9 @@ from halo.core.devices import MovingHead
 from halo.core.settings import SourceKind, VideoSource
 from halo.inputs.opencv import OpenCvInput
 from halo.inputs.reader import FrameReader, ReaderState
+from halo.outputs.osc import OscOutput
 from halo.outputs.profile import load_profiles
+from halo.ui.calibration_window import CalibrationWindow
 from halo.ui.heads_dialog import HeadsDialog
 from halo.ui.i18n import Translator
 from halo.ui.source_dialog import SourceDialog
@@ -45,6 +48,7 @@ class MainWindow(QMainWindow):
 
         menu = self.menuBar().addMenu(self._text("menu.setup"))
         self.heads_action = menu.addAction(self._text("menu.heads"), self._edit_heads)
+        self.calibration_menu = menu.addMenu(self._text("menu.calibration"))
 
         notices: list[str] = []
         problem = store.open_last()
@@ -55,6 +59,8 @@ class MainWindow(QMainWindow):
             notices.append(self._text("config.broken_profiles", problem="\n".join(problems)))
         if notices:
             self.show_notice("\n\n".join(notices))
+        self._output = OscOutput(self._profiles, self.config.heads)
+        self._calibration: CalibrationWindow | None = None
         self._apply_config()
 
         timer = QTimer(self)
@@ -83,6 +89,8 @@ class MainWindow(QMainWindow):
 
     def refresh(self) -> None:
         """Show the newest picture and the state of the camera."""
+        if self._calibration is not None:
+            self._calibration.view.show_frame(None if self._reader is None else self._reader.latest)
         address = self._source.shown_address
         if self._reader is None:
             self.video.show_frame(None)
@@ -100,10 +108,17 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:
         if self._reader is not None:
             self._reader.close()
+        self._output.close()
         super().closeEvent(event)
 
     def _apply_config(self) -> None:
         """Bring the running parts in line with the configuration."""
+        self._output.set_heads(self.config.heads)
+        self.calibration_menu.clear()
+        self.calibration_menu.setEnabled(bool(self.config.heads))
+        for head in self.config.heads:
+            action = self.calibration_menu.addAction(f"{head.name}…")
+            action.triggered.connect(partial(self.calibrate, head.name))
         source = self.config.video
         if source == self._source:
             return
@@ -117,11 +132,33 @@ class MainWindow(QMainWindow):
         dialog = SourceDialog(self._translator, self.config.video, self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.change_config(replace(self.config, video=dialog.source()))
+        dialog.deleteLater()
 
     def _edit_heads(self) -> None:
         dialog = HeadsDialog(self._translator, self._profiles, self.config.heads, self)
         dialog.changed.connect(self._change_heads)
         dialog.exec()
+        dialog.deleteLater()
+
+    def calibrate(self, name: str) -> CalibrationWindow:
+        """Open the calibration mode for the moving head. It blocks the main window."""
+        [head] = [head for head in self.config.heads if head.name == name]
+        window = CalibrationWindow(self._translator, head, self._output, self)
+        window.changed.connect(self._change_head)
+        window.finished.connect(self._end_calibration)
+        self._calibration = window
+        window.open()
+        self.refresh()
+        return window
+
+    def _end_calibration(self) -> None:
+        if self._calibration is not None:
+            self._calibration.deleteLater()
+        self._calibration = None
+
+    def _change_head(self, head: MovingHead) -> None:
+        heads = tuple(head if old.name == head.name else old for old in self.config.heads)
+        self._change_heads(heads)
 
     def _change_heads(self, heads: tuple[MovingHead, ...]) -> None:
         self.change_config(replace(self.config, heads=heads))

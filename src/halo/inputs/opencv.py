@@ -14,9 +14,11 @@ for _name in ("QT_QPA_PLATFORM_PLUGIN_PATH", "QT_QPA_FONTDIR"):
     if "cv2" in os.environ.get(_name, ""):
         del os.environ[_name]
 
-# TCP loses no parts of the picture, no buffer avoids delay. Only for streams: without the buffer, a
-# file loses its first frame.
-STREAM_OPTIONS = "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay"
+# TCP loses no parts of the picture. Set once here and not for each source, because changing the
+# environment while other threads run is not safe. No "fflags;nobuffer": it costs files their first
+# frame, and `FrameReader` empties the buffer anyway.
+os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|flags;low_delay")
+
 TIMEOUT_MS = 5000
 
 
@@ -56,10 +58,6 @@ class OpenCvInput(VideoInput):
 
 
 def _open(source: VideoSource) -> cv2.VideoCapture:
-    # OpenCV reads the options from the environment each time it opens something.
-    os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
-        STREAM_OPTIONS if source.kind is SourceKind.RTSP else ""
-    )
     match source.kind:
         case SourceKind.DEVICE if source.address.isdecimal():
             capture = cv2.VideoCapture(int(source.address))
