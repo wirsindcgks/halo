@@ -4,16 +4,20 @@ picture, and the bar for the selected one."""
 import math
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, replace
-from functools import partial
+from functools import cache, partial
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
+    QCursor,
+    QEnterEvent,
     QKeySequence,
     QLinearGradient,
+    QMouseEvent,
     QPainter,
     QPainterPath,
     QPen,
+    QPixmap,
     QPolygonF,
     QShortcut,
 )
@@ -31,6 +35,12 @@ from halo.ui.theme import DARK_TEXT, GOOD, LIGHT_OFF, MUTED, WARNING
 from halo.ui.video_view import VideoView
 
 LAMP_WIDTH = 4
+NOTE_MS = 2000
+"""How long the reason why a click did nothing stays in the picture."""
+NOTE_SIZE = 6
+CURSOR_SIZE = 32
+TAG_REACH = 6
+"""The name tags are small for a finger."""
 
 
 @dataclass(frozen=True)
@@ -50,6 +60,85 @@ class OperationVideo(VideoView):
         super().__init__()
         self.targets: list[Target] = []
         self.persons: list[Person] = []
+        self.note: tuple[tuple[float, float], str] | None = None
+        """Where the last click was, and why it did nothing."""
+        self._note_timer = QTimer(self)
+        self._note_timer.setSingleShot(True)
+        self._note_timer.setInterval(NOTE_MS)
+        self._note_timer.timeout.connect(self.clear_note)
+        self._selected: str | None = None
+        self._colour: str | None = None
+        self._mode = Mode.AUTOMATIC
+        self._tags: list[tuple[QRectF, str]] = []
+        """Where the names of the moving heads were painted."""
+        self._mouse: QPointF | None = None
+        self.setMouseTracking(True)
+
+    def show_note(self, x: float, y: float, text: str) -> None:
+        self.note = ((x, y), text)
+        self._note_timer.start()
+        self.update()
+
+    def clear_note(self) -> None:
+        self._note_timer.stop()
+        if self.note is not None:
+            self.note = None
+            self.update()
+
+    def show_next(self, selected: str | None, colour: str | None, mode: Mode) -> None:
+        """What the next click does. Without a colour, it cannot choose a target."""
+        if (selected, colour, mode) != (self._selected, self._colour, self._mode):
+            self._selected, self._colour, self._mode = selected, colour, mode
+            self._show_cursor()
+            self.update()
+
+    @property
+    def hovered(self) -> Person | None:
+        """The person the next click would choose."""
+        if self._mouse is None or self._colour is None or self._mode is not Mode.AUTOMATIC:
+            return None
+        return self.person_at(*self.to_picture(self._mouse))
+
+    def name_at(self, x: float, y: float) -> str | None:
+        """The other moving head whose name tag is there. The box of a person comes first."""
+        if self.person_at(x, y) is not None:
+            return None
+        at = self.to_widget(x, y)
+        for tag, name in reversed(self._tags):  # The one painted last is on top.
+            reach = TAG_REACH
+            if name != self._selected and tag.adjusted(-reach, -reach, reach, reach).contains(at):
+                return name
+        return None
+
+    def _show_cursor(self) -> None:
+        over_name = (
+            self._mouse is not None
+            and not self.picture_rect().isEmpty()
+            and self.name_at(*self.to_picture(self._mouse)) is not None
+        )
+        if over_name:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        elif self._colour is None:
+            self.unsetCursor()
+        else:
+            self.setCursor(_cross(self._colour))
+
+    def enterEvent(self, event: QEnterEvent) -> None:
+        self._move_mouse(event.position())
+        super().enterEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        self._move_mouse(event.position())
+
+    def _move_mouse(self, at: QPointF) -> None:
+        self._mouse = at
+        self._show_cursor()
+        self.update()
+
+    def leaveEvent(self, event: QEvent) -> None:
+        self._mouse = None
+        self.update()
+        super().leaveEvent(event)
 
     @property
     def followed(self) -> dict[int, str]:
@@ -79,6 +168,7 @@ class OperationVideo(VideoView):
     def show_targets(self, targets: list[Target]) -> None:
         if targets != self.targets:
             self.targets = targets
+            self._show_cursor()  # A name can move away from under the mouse.
             self.update()
 
     def paint_overlay(self, painter: QPainter) -> None:
@@ -87,11 +177,17 @@ class OperationVideo(VideoView):
             if target.lamp is not None:
                 self._paint_cone(painter, target, target.lamp, radius)
         painter.setBrush(Qt.BrushStyle.NoBrush)
+        self._tags = []
         followed = self.followed
+        hovered = self.hovered
         for person in self.persons:
             box = person.box
             rect = QRectF(self.to_widget(box.left, box.top), self.to_widget(box.right, box.bottom))
             colour = followed.get(person.id)
+            if person is hovered and self._colour is not None:
+                painter.fillRect(rect, _transparent(self._colour, 60))
+                painter.setPen(QPen(QColor(self._colour), 6))
+                painter.drawRect(rect)
             if colour is None:
                 painter.setPen(QPen(QColor(255, 255, 255, 150), 1.5))
                 painter.drawRect(rect)
@@ -104,6 +200,19 @@ class OperationVideo(VideoView):
                 at = self.to_widget(*target.position)
                 rect = QRectF(at.x() - radius, at.y() - radius, 2 * radius, 2 * radius)
                 self._paint_marked(painter, rect, target.colour, [target])
+        if self.note is not None:
+            self._paint_note(painter, self.to_widget(*self.note[0]), self.note[1])
+
+    def _paint_note(self, painter: QPainter, at: QPointF, text: str) -> None:
+        """A cross at the click, and the reason beside it."""
+        size = NOTE_SIZE
+        painter.setPen(QPen(QColor(WARNING), 3))
+        painter.drawLine(at + QPointF(-size, -size), at + QPointF(size, size))
+        painter.drawLine(at + QPointF(-size, size), at + QPointF(size, -size))
+        font = painter.font()
+        font.setBold(True)
+        painter.setFont(font)
+        self.paint_label(painter, at, size + 8, text)
 
     def _paint_marked(
         self, painter: QPainter, rect: QRectF, colour: str, targets: list[Target]
@@ -120,6 +229,7 @@ class OperationVideo(VideoView):
             tag = QRectF(left, 0, size.width() + 12, size.height() + 4)
             tag.moveBottom(rect.top())
             tag.moveTop(max(tag.top(), 0.0))
+            self._tags.append((tag, target.name))
             painter.fillRect(tag, QColor(target.colour))
             painter.setPen(QColor(DARK_TEXT))
             painter.drawText(tag, Qt.AlignmentFlag.AlignCenter, target.name)
@@ -146,6 +256,23 @@ def _transparent(colour: str, alpha: int) -> QColor:
     result = QColor(colour)
     result.setAlpha(alpha)
     return result
+
+
+@cache
+def _cross(colour: str) -> QCursor:
+    """A cross in the colour of a moving head, with a dark edge for light pictures."""
+    pixmap = QPixmap(CURSOR_SIZE, CURSOR_SIZE)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    middle, gap, end = CURSOR_SIZE // 2, 4, CURSOR_SIZE // 2 - 3
+    for shown, width in ((DARK_TEXT, 6), (colour, 3)):
+        painter.setPen(QPen(QColor(shown), width))
+        for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            painter.drawLine(
+                *(middle + x * gap, middle + y * gap, middle + x * end, middle + y * end)
+            )
+    painter.end()
+    return QCursor(pixmap, middle, middle)
 
 
 class OperationView(QWidget):
@@ -272,6 +399,12 @@ class OperationView(QWidget):
         self.video.show_targets(targets)
         selected_head = self._heads.get(self._selected or "")
         self.video.show_area(() if selected_head is None else selected_head.area)
+        can_choose = shown is not None and shown.engaged and not self.layer.is_arranging
+        self.video.show_next(
+            self._selected,
+            shown.colour if shown is not None and can_choose else None,
+            Mode.AUTOMATIC if shown is None else shown.mode,
+        )
         self.hint.setText(self._hint(shown))
 
     def _hint(self, shown: Shown | None) -> str:
@@ -312,8 +445,7 @@ class OperationView(QWidget):
             self._engine.engage(name)
             # The next click in the picture is enough to light a position or a person.
             self._modes.pop(name, None)
-            self._selected = name
-            self.layer.cards[name].raise_()
+            self._select(name)
         self.refresh()
 
     def release_all(self) -> None:
@@ -326,6 +458,7 @@ class OperationView(QWidget):
 
     def _select(self, name: str) -> None:
         self._selected = name
+        self.video.clear_note()  # It was about the moving head before.
         self.layer.cards[name].raise_()
         self.refresh()
 
@@ -343,14 +476,34 @@ class OperationView(QWidget):
             self.refresh()
 
     def _click(self, x: float, y: float) -> None:
-        name = self._selected
-        if name is None or self.layer.is_arranging:
+        other = None if self.layer.is_arranging else self.video.name_at(x, y)
+        if other is not None:
+            self._select(other)
             return
+        reason = self._choose_target(x, y)
+        if reason:
+            self.video.show_note(x, y, reason)
+        else:
+            self.video.clear_note()
+        self.refresh()
+
+    def _choose_target(self, x: float, y: float) -> str:
+        """Returns why the click cannot be used, or an empty text."""
+        if not self._heads:
+            return ""  # The guide says what to do.
+        if self.layer.is_arranging:
+            return self._text("click.arranging")
+        name = self._selected
+        if name is None:
+            return self._text("click.not_engaged")
+        status = self._engine.status(name)
+        if not status.engaged:
+            return self._problem(name, status.problem) or self._text("click.not_engaged")
         person = None
         if self._modes.get(name, Mode.AUTOMATIC) is Mode.AUTOMATIC:
             person = self.video.person_at(x, y)
         if person is None:
-            self._engine.go_to(name, x, y)
-        else:
-            self._engine.follow(name, person.id)
-        self.refresh()
+            return "" if self._engine.go_to(name, x, y) else self._text("click.outside")
+        # The person can also have gone since the picture was drawn.
+        followed = self._engine.follow(name, person.id)
+        return "" if followed else self._text("click.person_not_possible")

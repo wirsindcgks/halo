@@ -186,5 +186,9 @@
   "menu.release_all_tip": "Alle Washes blenden aus, und die Lichtsoftware steuert die Moving Heads wieder.",
   "arrange.done": "Fertig",
   "detection.good": "✓ Erkennung gut",
-  "detection.none": "Keine Erkennung"
+  "detection.none": "Keine Erkennung",
+  "click.not_engaged": "Zuerst einen Moving Head übernehmen",
+  "click.outside": "Außerhalb des erlaubten Bereichs",
+  "click.person_not_possible": "Dieser Person kann hier nicht gefolgt werden",
+  "click.arranging": "Zuerst „Fertig“ anklicken"
 }
