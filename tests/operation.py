@@ -6,8 +6,10 @@ from pathlib import Path
 
 import numpy as np
 from fakes import FakeLightOutput
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from halo.config.model import Config
 from halo.config.store import ConfigStore
@@ -61,6 +63,18 @@ class Operator:
         at = self.window.video.to_widget(x, y).toPoint()
         QTest.mouseClick(self.window.video, Qt.MouseButton.LeftButton, pos=at)
         self.refresh()
+
+    def point_at(self, x: float, y: float) -> None:
+        """Moves the mouse in the picture. `QTest.mouseMove` moves the real pointer, and on some
+        computers the event comes too late or never."""
+        self.refresh()
+        view = self.window.video
+        at = QPointF(view.to_widget(x, y).toPoint())
+        none = Qt.MouseButton.NoButton
+        keys = Qt.KeyboardModifier.NoModifier
+        everywhere = QPointF(view.mapToGlobal(at))
+        event = QMouseEvent(QEvent.Type.MouseMove, at, everywhere, none, none, keys)
+        QApplication.sendEvent(view, event)
 
     def wait_for(self, condition: Callable[[], bool]) -> None:
         end = time.perf_counter() + 3

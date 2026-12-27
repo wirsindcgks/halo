@@ -118,8 +118,7 @@ def test_person_is_highlighted_before_the_click(make: Make, video: VideoSource) 
     operator.wait_for(lambda: len(view.persons) == 2)
 
     def hovered(x: float) -> Detection | None:
-        operator.refresh()
-        QTest.mouseMove(view, view.to_widget(x, 0.5).toPoint())
+        operator.point_at(x, 0.5)
         return None if view.hovered is None else view.hovered.box
 
     assert hovered(0.3) is None  # Halo does not control the moving head yet.
