@@ -466,8 +466,7 @@ def test_pointer_shows_what_a_click_does(make: Make) -> None:
 
     # All places are beside the guide, which covers the middle of the picture.
     def shape(x: float, y: float) -> Qt.CursorShape:
-        operator.refresh()
-        QTest.mouseMove(video, video.to_widget(x, y).toPoint())
+        operator.point_at(x, y)
         return video.cursor().shape()
 
     assert shape(0.75, 0.7) == Qt.CursorShape.ArrowCursor
