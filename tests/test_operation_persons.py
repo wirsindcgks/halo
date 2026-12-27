@@ -198,13 +198,16 @@ def test_rate_is_shown_with_a_warning_when_it_is_too_low(
     operator.window.change_config(replace(operator.window.config, advanced=advanced, video=video))
     status = operator.window.detection_status
     operator.wait_for(lambda: any(digit in status.toolTip() for digit in "123456789"))
-    operator.window.resize(640, 480)  # The warning must also fit into a small window.
     QTest.qWait(1200)
     operator.window.refresh()
     assert status.isVisible()
     assert "fps" in status.toolTip()
     assert ("slow" in status.text() and "fps" in status.text()) is warned
     assert ("good" in status.text()) is not warned
+    operator.window.resize(640, 480)  # A small window shows only the warning.
+    short = operator.window._operation.detection_short  # pyright: ignore[reportPrivateUsage]
+    assert short.isVisible() and not status.isVisible()
+    assert ("fps" in short.text()) is warned
 
 
 def test_missing_detection_is_shown_without_a_camera(make: Make) -> None:

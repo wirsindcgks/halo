@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication
 from halo.core.area import Area
 from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.interfaces import Frame, LightValues
-from halo.ui.calibration_window import CalibrationWindow
+from halo.ui.calibration_view import CalibrationView
 from halo.ui.i18n import Translator
 
 POINT = CalibrationPoint(0.25, 0.5, 10, 20, 30)
@@ -18,11 +18,15 @@ HEAD = MovingHead("A", points=(POINT,))
 class Setup:
     def __init__(self, head: MovingHead = HEAD) -> None:
         self.output = FakeLightOutput()
-        self.window = CalibrationWindow(Translator("en"), head, self.output)
+        self.window = CalibrationView(Translator("en"), head, self.output)
         self.changes: list[MovingHead] = []
         self.window.changed.connect(self.changes.append)
         self.view = self.window.view
         self.view.show_frame(Frame(np.zeros((90, 160, 3), dtype=np.uint8), 0.0))
+        self.closed = closed = list[bool]()
+        # Without `self`, which would keep the window and its shortcuts after the test.
+        self.window.closed.connect(lambda: closed.append(True))
+        self.window.resize(1280, 800)
         self.window.show()
 
     def at(self, x: float, y: float) -> QPoint:
@@ -102,7 +106,7 @@ def test_arrow_keys_move_the_wash(setup: Setup) -> None:
 def test_nothing_is_sent_until_the_operator_switches_the_wash_on(setup: Setup) -> None:
     setup.window.pan.setValue(5)
     setup.click(0.25, 0.5)
-    setup.window.close()
+    setup.window.finish()
     assert setup.output.sent == []
     assert setup.output.released == []
 
@@ -117,7 +121,7 @@ def test_values_are_sent_live_while_they_change(setup: Setup) -> None:
 def test_wash_goes_dark_and_is_released_at_the_end(setup: Setup, by_closing: bool) -> None:
     setup.window.drive.setChecked(True)
     if by_closing:
-        setup.window.close()
+        setup.window.finish()
     else:
         setup.window.drive.setChecked(False)
     assert setup.output.sent[-1][1].dimmer == 0
@@ -194,11 +198,11 @@ def test_old_area_stays_valid_until_the_new_one_is_closed(qapp: QApplication) ->
     assert setup.changes == []
     setup.window.redraw_button.click()
     draw(setup, L_SHAPE[:4])
-    setup.window.close()
+    setup.window.finish()
     assert setup.changes == []
 
 
-def test_escape_cancels_the_drawing_before_it_closes_the_window(qapp: QApplication) -> None:
+def test_escape_cancels_the_drawing_before_it_ends_the_calibration(qapp: QApplication) -> None:
     setup = Setup(MovingHead("A", area=L_SHAPE))
     setup.window.activateWindow()
     assert QTest.qWaitForWindowActive(setup.window)
@@ -206,9 +210,9 @@ def test_escape_cancels_the_drawing_before_it_closes_the_window(qapp: QApplicati
     setup.window.redraw_button.click()
     draw(setup, L_SHAPE[:2])
     QTest.keyClick(setup.window, Qt.Key.Key_Escape)
-    assert setup.window.isVisible()
+    assert not setup.closed
     QTest.keyClick(setup.window, Qt.Key.Key_Escape)
-    assert not setup.window.isVisible()
+    assert setup.closed
 
 
 def test_area_without_enough_corners_is_removed(qapp: QApplication) -> None:
@@ -240,3 +244,17 @@ def test_only_the_selected_point_shows_its_values(
     shown.clear()
     setup.view.grab()
     assert shown == ["P 10.0°  T 20.0°  Z 30.0°"]
+
+
+def test_no_button_starts_with_a_frame_or_gets_one_by_a_click(setup: Setup) -> None:
+    window = setup.window
+    assert window.focusWidget() is setup.view
+    QTest.mouseClick(window.edit_area, Qt.MouseButton.LeftButton)
+    assert window.focusWidget() is setup.view
+
+
+def test_a_click_in_the_picture_ends_typing(setup: Setup) -> None:
+    setup.window.pan.setFocus()
+    assert setup.window.focusWidget() is setup.window.pan
+    setup.click(0.25, 0.5)
+    assert setup.window.focusWidget() is setup.view

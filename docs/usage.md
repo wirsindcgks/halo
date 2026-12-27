@@ -11,12 +11,14 @@ Halo stores them in the configuration file as plain text.
 
 ## 2. Create the moving heads
 
-Click **Moving heads**. For Lightkey, see [Set up Lightkey](lightkey.md).
+Click **Moving heads** and then **Add**. A click on a moving head in the list opens it. Nothing changes before
+you click **Save**. For Lightkey, see [Set up Lightkey](lightkey.md).
 
 ## 3. Calibrate each moving head
 
 Click **Calibrate** and choose the moving head. Halo learns here which pan, tilt and zoom belong to a
-position in the picture.
+position in the picture. The calibration takes the place of the picture until you click "Done". "Release all"
+also switches its wash off.
 
 1. In **Points**, click "Switch the wash on". From now on, the moving head is lit and moves.
 2. Let a person stand on the stage and click them in the picture, at chest height. This sets a point.
@@ -41,7 +43,7 @@ Each moving head has a card on the picture, which says what it does. Two clicks 
 control" on the card, then the person or the position in the picture.
 
 The bar below the picture belongs to the selected moving head. Taking control selects it; to select another
-one, click its name. The number keys take and release control.
+one, click its name. The number keys take and release control. The last line of the bar says what to do next.
 
 > **Always click people on the chest, not on the feet or the floor.** Halo is calibrated for the upper
 > body: a click on the chest makes the wash light the person at exactly this place. A click on the floor
@@ -58,18 +60,19 @@ one, click its name. The number keys take and release control.
 - **The bulb** on the card switches the light off: the wash fades out, but keeps its target and goes on
   following in the dark. Another click lights it again. The bulb is yellow while the light is on.
 - **Maximum brightness** applies at once, and until Halo is closed unless you store it in the settings.
-- **The gear:** waiting time or reserve ([see below](#waiting-time)), maximum brightness, fade times, and
-  whether the wash moves in the dark or lit. Changes apply at once, and until Halo is closed unless you
-  store them.
+- **The gear** opens and closes the settings beside the picture: waiting time or reserve
+  ([see below](#waiting-time)), fade times, and whether the wash moves in the dark or lit. They belong to the
+  selected moving head. Changes apply at once, and until Halo is closed unless you store them, together with
+  the maximum brightness.
 - **Release:** the wash fades out, following ends, and the lighting software controls the moving head again.
   **Release all** at the top right does this for all moving heads.
 
-A person who is followed has a box in the colour of the moving head with its name, and a lit position has a
-square. A cone of light leads from the card of the selected moving head to its target. All of this is grey
-while the light is off.
+Every person who is detected has a white box. It has the colour of the moving head and its name while it
+follows the person; a lit position has a square. A cone of light leads from the card of the selected moving
+head to its target. All of this is grey while the light is off.
 
-While Halo controls the selected moving head, the mouse pointer is a cross in its colour. In "Automatic", the
-person whom a click would choose is highlighted. A click on the name of another moving head in the picture
+While Halo controls the selected moving head, its name is shown at the mouse pointer in its colour.
+Without a name, a click aims no moving head. In "Automatic", the person whom a click would choose is highlighted. A click on the name of another moving head in the picture
 selects it. When a click cannot be used, a note beside it says why, for example outside the allowed area.
 
 To place the cards, for example where the moving heads hang, choose **Arrange** in the menu at the top left,
@@ -78,8 +81,12 @@ height of another card and opposite it: a blue line then shows that the two are 
 places. People behind a card cannot be
 clicked, so keep the cards away from the stage. While you arrange, clicks in the picture choose no target.
 
-At the bottom right, Halo says whether the detection is good or too slow. Point at it to see the detections
-per second and the hardware.
+The window can also be small, for example beside the lighting software. Then the buttons at the top show only
+their icons, and the settings of a moving head open below the picture. In a very narrow window, the cards are
+a list below the picture; to arrange them, make the window wider. "Release all" is always visible.
+
+At the top right, Halo says whether the detection is good or too slow. Point at it to see the detections
+per second and the hardware. A small window shows only the coloured dot, and the rate when it is too slow.
 
 When a person was not detected for longer than the loss time (1 s), or leaves the allowed area, the wash
 fades out. Choose the person again to go on. When two people cross, the wash can end up on the wrong one:
@@ -106,8 +113,10 @@ from the farther end of the range.
 
 ## 5. Adjust the detection
 
-**Advanced settings** in the menu at the top left has the smoothing, the loss time, and the model, resolution and hardware of the
-detection. 20 detections per second or more are good. Below 12, a warning appears at the bottom right: choose
+**Camera** also has the settings of the detection: the model, the resolution, the hardware, the smoothing,
+the loss time and the warning. **Settings** in the menu at the top left opens the same page.
+The settings take the place of the picture; the arrow at the top left leads back. "Release all" stays visible.
+20 detections per second or more are good. Below 12, a warning appears at the top right: choose
 a smaller model or a lower resolution then. A larger model mixes up fewer people, if the computer is fast
 enough for it.
 

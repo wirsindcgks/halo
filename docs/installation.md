@@ -73,8 +73,8 @@ heads.
 
 ## Faster person detection
 
-Halo chooses the best hardware it finds. The frame rate at the bottom right shows which one is in use, and
-"Advanced settings" in the menu at the top left changes it.
+Halo chooses the best hardware it finds. The detection status at the top right shows which one is in use, and
+**Camera** in the toolbar changes it.
 
 - **Without a graphics card:** install OpenVINO. It is made for Intel, but also makes other processors
   faster: 49 instead of 28 detections per second on a laptop with an AMD Ryzen 7 7730U.

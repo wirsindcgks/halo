@@ -7,16 +7,17 @@ from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QFontMetrics, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
-    QDialog,
     QFileDialog,
+    QHBoxLayout,
     QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
     QPushButton,
     QSizePolicy,
+    QStackedWidget,
     QToolBar,
     QToolButton,
     QWidget,
@@ -36,16 +37,14 @@ from halo.inputs.reader import FrameReader, ReaderState
 from halo.outputs.osc import OscOutput
 from halo.outputs.profile import OscProfile, load_profiles
 from halo.tracking.tracker import Tracker
-from halo.ui.advanced_dialog import AdvancedDialog
-from halo.ui.calibration_window import CalibrationWindow
+from halo.ui.calibration_view import CalibrationView
 from halo.ui.guide import Guide
-from halo.ui.heads_dialog import HeadsDialog
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
 from halo.ui.operation_view import OperationView
-from halo.ui.source_dialog import SourceDialog
+from halo.ui.settings_view import Page, SettingsView
 from halo.ui.video_view import VideoView
-from halo.ui.wash_dialog import WashDialog
+from halo.ui.wash_panel import WashPanel
 
 SHOW_PERSONS = 1.0
 """How long the marks of the last detection stay in the picture, in seconds."""
@@ -55,6 +54,10 @@ REFRESH_MS = 15
 
 def _osc_output(profiles: Mapping[str, OscProfile]) -> LightOutput:
     return OscOutput(profiles, ())
+
+
+TOOLBAR_SPACE = 4
+"""Between the parts of the toolbar, as in the style sheet."""
 
 
 class MainWindow(QMainWindow):
@@ -86,20 +89,21 @@ class MainWindow(QMainWindow):
         self._output = make_output(self._profiles)
         self.engine = Engine(self._output)
         self._operation = OperationView(translator, self.engine)
-        self._operation.settings_wanted.connect(self._show_wash_settings)
-        self._operation.brightness_changed.connect(self._show_brightness)
-        self.wash_dialog: WashDialog | None = None
-        self._wash_name = ""
+        self._operation.settings_saved.connect(self._store_wash_settings)
         self._operation.card_moved.connect(self._move_card)
         self.cards = self._operation.layer
         self.bar = self._operation.bar
         self.video = self._operation.video
         self.guide = Guide(translator, self.video)
-        self.guide.camera_clicked.connect(self._choose_source)
-        self.guide.heads_clicked.connect(self._edit_heads)
+        self.guide.camera_clicked.connect(partial(self.open_settings, Page.CAMERA))
+        self.guide.heads_clicked.connect(partial(self.open_settings, Page.HEADS))
         self.guide.calibrate_clicked.connect(self._calibrate_next)
         self._make_toolbar()
-        self.setCentralWidget(self._operation)
+        self._pages = QStackedWidget()
+        """The operation, or the settings or the calibration in its place. The toolbar stays."""
+        self._pages.addWidget(self._operation)
+        self.setCentralWidget(self._pages)
+        self._operation.setFocus()  # Otherwise the menu button starts with a frame.
         self._control = ControlLoop(self.engine.update)
         self._closing = False
         self._make_detector = make_detector
@@ -108,7 +112,10 @@ class MainWindow(QMainWindow):
         self._advanced: AdvancedSettings = self.config.advanced
         self._slow_since: float | None = None
         self._worker = DetectionWorker(self._load_detector, self._take_persons)
-        self._calibration: CalibrationWindow | None = None
+        self._calibration: CalibrationView | None = None
+        self._list_after = False
+        """The calibration was started in the list of the moving heads, and leads back there."""
+        self._settings: SettingsView | None = None
         self._apply_config()
 
         self._timer = QTimer(self)
@@ -128,17 +135,19 @@ class MainWindow(QMainWindow):
         menu = QMenu(self)
         self._locked_note = menu.addAction(self._text("menu.locked"))
         self._locked_note.setEnabled(False)
+        self.settings_action = menu.addAction(
+            icon("settings"), self._text("menu.settings"), partial(self.open_settings, Page.CAMERA)
+        )
+        self.arrange_action = menu.addAction(icon("arrange"), self._text("menu.arrange"))
+        self.arrange_action.setCheckable(True)
+        self.arrange_action.toggled.connect(self._arrange)
+        self.arrange_done_button = self._operation.done_button
+        self._operation.arranging_done.connect(partial(self.arrange_action.setChecked, False))
+        menu.addSeparator()
         self.open_action = menu.addAction(icon("folder"), self._text("menu.open"), self._open)
         self.save_as_action = menu.addAction(
             icon("save"), self._text("menu.save_as"), self._save_as
         )
-        menu.addSeparator()
-        self.arrange_action = menu.addAction(icon("arrange"), self._text("menu.arrange"))
-        self.arrange_action.setCheckable(True)
-        self.arrange_action.toggled.connect(self._operation.set_arranging)
-        self.arrange_done_button = self._operation.done_button
-        self._operation.arranging_done.connect(partial(self.arrange_action.setChecked, False))
-        menu.addAction(icon("settings"), self._text("menu.advanced"), self._edit_advanced)
         self.calibration_menu = QMenu(self)
 
         def add_menu(shape: str, text: str, menu: QMenu) -> QToolButton:
@@ -156,22 +165,83 @@ class MainWindow(QMainWindow):
         button = add_menu("menu", self._text("menu.main"), menu)
         button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.source_action = bar.addAction(
-            icon("camera"), self._text("menu.camera"), self._choose_source
+            icon("camera"), self._text("menu.camera"), partial(self.open_settings, Page.CAMERA)
         )
-        self.heads_action = bar.addAction(icon("head"), self._text("menu.heads"), self._edit_heads)
+        self.heads_action = bar.addAction(
+            icon("head"), self._text("menu.heads"), partial(self.open_settings, Page.HEADS)
+        )
         self._calibrate_button = add_menu(
             "calibrate", self._text("menu.calibration"), self.calibration_menu
         )
         space = QWidget()
         space.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         bar.addWidget(space)
+        detection = QWidget()
+        row = QHBoxLayout(detection)
+        row.setContentsMargins(0, 0, 12, 0)
+        row.addStretch()
+        row.addWidget(self._operation.detection_dot)
+        row.addWidget(self.detection_status)
+        row.addWidget(self._operation.detection_short)
+        # Room for the longest text: a toolbar hides what does not fit, but never the warning.
+        self._widest = {
+            False: self._text("detection.slow", rate=100),
+            True: self._text("detection.short", rate=100),
+        }
+        self._operation.show_detection(100, is_running=True, is_slow=True, hardware="")
+        bar.addWidget(detection)
         self.release_all_button = QPushButton(icon("released"), self._text("menu.release_all"))
+        self.release_all_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.release_all_button.setMinimumHeight(44)
         self.release_all_button.setToolTip(self._text("menu.release_all_tip"))
-        self.release_all_button.clicked.connect(self._operation.release_all)
+        self.release_all_button.clicked.connect(self._release_all)
         bar.addWidget(self.release_all_button)
-        # A toolbar hides what does not fit. "Release all" must always be there.
-        bar.setMinimumWidth(bar.sizeHint().width())
+        self._toolbar = bar
+        self._detection = detection
+        self._compact: bool | None = None
+        self._full_width = 0
+        self._measure_toolbar()
+
+    def _measure_toolbar(self) -> None:
+        """A toolbar hides what does not fit. "Release all" must always be there."""
+        widths: list[int] = []
+        for compact in (True, False):
+            self._show_compact(compact)
+            widgets = [self._toolbar.widgetForAction(a) for a in self._toolbar.actions()]
+            for widget in widgets:
+                widget.ensurePolished()  # Its size depends on the style sheet.
+            hints = [max(w.sizeHint().width(), w.minimumWidth()) for w in widgets]
+            widths.append(sum(hints) + TOOLBAR_SPACE * (len(hints) + 4))
+        least, self._full_width = widths
+        self._toolbar.setMinimumWidth(least)
+        self.setMinimumWidth(least)
+        self._show_compact(self.width() < self._full_width)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        self._measure_toolbar()  # Only now the fonts of this screen are certain.
+        super().showEvent(event)
+
+    def _show_compact(self, compact: bool) -> None:
+        """Without the texts of the toolbar, for a narrow window."""
+        if compact == self._compact:
+            return
+        self._compact = compact
+        style = Qt.ToolButtonStyle
+        shown = style.ToolButtonIconOnly if compact else style.ToolButtonTextBesideIcon
+        self._toolbar.setToolButtonStyle(shown)
+        self._calibrate_button.setToolButtonStyle(shown)
+        self.detection_status.setHidden(compact)
+        self._operation.detection_short.setHidden(not compact)
+        dot = self._operation.detection_dot
+        text = self._operation.detection_short if compact else self.detection_status
+        for label in (dot, text):
+            label.ensurePolished()
+        room = QFontMetrics(text.font()).horizontalAdvance(self._widest[compact])
+        self._detection.setFixedWidth(dot.sizeHint().width() + room + 28)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._show_compact(self.width() < self._full_width)
 
     @property
     def config(self) -> Config:
@@ -197,10 +267,18 @@ class MainWindow(QMainWindow):
         if self._closing and self.engine.all_released:
             self.close()
             return
+        done = (
+            self._reader is not None,
+            bool(self.config.heads),
+            any(not self.engine.status(head.name).problem for head in self.config.heads),
+        )
+        self._operation.needs_setup = not all(done)
         self._operation.refresh()
+        self.arrange_action.setEnabled(not self.cards.is_list)
         self._lock_setup(not self.engine.all_released)
         self.release_all_button.setEnabled(
             any(self.engine.status(head.name).engaged for head in self.config.heads)
+            or (self._calibration is not None and self._calibration.drive.isChecked())
         )
         self._show_detection()
         views: list[VideoView] = [self.video]
@@ -209,8 +287,17 @@ class MainWindow(QMainWindow):
         for view in views:
             view.show_frame(None if self._reader is None else self._reader.latest)
             view.show_message(self._camera_message())
-        usable = any(not self.engine.status(head.name).problem for head in self.config.heads)
-        self.guide.show_progress(self._reader is not None, bool(self.config.heads), usable)
+        heads = self.config.heads
+        names = self._text("guide.heads", count=len(heads)) if len(heads) > 1 else ""
+        self.guide.show_progress(
+            done,
+            (
+                self._text(f"source.{self.config.video.kind}"),
+                names or "".join(head.name for head in heads),
+                "",
+            ),
+        )
+        self.video.show_dimmed(not all(done))
         if self.guide.isVisible():
             self.video.show_message("")  # The guide says what is missing.
 
@@ -231,6 +318,8 @@ class MainWindow(QMainWindow):
     def _lock_setup(self, locked: bool) -> None:
         """Moving heads must not change while Halo controls them."""
         self._locked_note.setVisible(locked)
+        if self._settings is not None:
+            self._settings.set_locked(locked)
         self.open_action.setEnabled(not locked)
         self.heads_action.setEnabled(not locked)
         can_calibrate = not locked and bool(self.config.heads)
@@ -242,6 +331,9 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Release all moving heads first; `refresh` closes the window when that is done."""
+        if not self._leave_page():
+            event.ignore()
+            return
         self.engine.disengage_all()
         if not self.engine.all_released:
             self._closing = True
@@ -265,7 +357,7 @@ class MainWindow(QMainWindow):
         self.calibration_menu.clear()
         for head in self.config.heads:
             action = self.calibration_menu.addAction(f"{head.name}…")
-            action.triggered.connect(partial(self.calibrate, head.name))
+            action.triggered.connect(partial(self._start_calibration, head.name))
         self.engine.set_advanced(self.config.advanced)
         old, self._advanced = self._advanced, self.config.advanced
         new = self._advanced
@@ -303,6 +395,10 @@ class MainWindow(QMainWindow):
         return self._operation.message.text()
 
     @property
+    def wash_panel(self) -> WashPanel | None:
+        return self._operation.panel
+
+    @property
     def detection_status(self) -> QLabel:
         return self._operation.detection_status
 
@@ -334,34 +430,79 @@ class MainWindow(QMainWindow):
         self._operation.message.setText(text)
         self._operation.message.setVisible(bool(text))
 
-    def _choose_source(self) -> None:
-        dialog = SourceDialog(self._translator, self.config.video, self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.change_config(replace(self.config, video=dialog.source()))
-        dialog.deleteLater()
+    def open_settings(self, page: Page) -> None:
+        """In the place of the picture. The moving heads are locked until all are released."""
+        if self._settings is not None:
+            self._settings.go(page)
+            return
+        self._leave_page()
+        self.arrange_action.setChecked(False)
+        locked = not self.engine.all_released
+        view = SettingsView(self._translator, self.config, self._profiles, page, locked=locked)
+        view.camera_saved.connect(self._change_camera)
+        view.heads_changed.connect(self._change_heads)
+        view.calibrate_wanted.connect(partial(self._start_calibration, from_list=True))
+        view.closed.connect(self._close_settings)
+        self._settings = view
+        self._show_page(view)
 
-    def _edit_advanced(self) -> None:
-        dialog = AdvancedDialog(self._translator, self.config.advanced, self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.change_config(replace(self.config, advanced=dialog.settings()))
-        dialog.deleteLater()
+    def _show_page(self, page: QWidget) -> None:
+        self._pages.addWidget(page)
+        self._pages.setCurrentWidget(page)
+        page.setFocus()
 
-    def _edit_heads(self) -> None:
-        dialog = HeadsDialog(self._translator, self._profiles, self.config.heads, self)
-        dialog.changed.connect(self._change_heads)
-        dialog.exec()
-        dialog.deleteLater()
+    def _remove_page(self, page: QWidget) -> None:
+        """Back to the operation."""
+        self._pages.setCurrentWidget(self._operation)
+        self._pages.removeWidget(page)
+        page.deleteLater()
+        self._operation.setFocus()
 
-    def calibrate(self, name: str) -> CalibrationWindow:
-        """Open the calibration mode for the moving head. It blocks the main window."""
+    def _close_settings(self) -> None:
+        if self._settings is not None:
+            view, self._settings = self._settings, None
+            self._remove_page(view)
+
+    def _leave_page(self) -> bool:
+        """Returns `False` when the operator wants to stay there because of unsaved changes."""
+        self._list_after = False
+        if self._calibration is not None:
+            self._calibration.finish()
+        return self._settings is None or self._settings.leave()
+
+    def _arrange(self, on: bool) -> None:
+        if on and not self._leave_page():
+            self.arrange_action.setChecked(False)
+            return
+        self._operation.set_arranging(on)
+
+    def _release_all(self) -> None:
+        # The calibration moves the wash itself, without the engine.
+        if self._calibration is not None:
+            self._calibration.drive.setChecked(False)
+        self._operation.release_all()
+
+    def _start_calibration(self, name: str, from_list: bool = False) -> None:
+        # Open settings would later overwrite the new points.
+        if self._leave_page():
+            self.calibrate(name)
+            self._list_after = from_list
+
+    def _change_camera(self, video: VideoSource, advanced: AdvancedSettings) -> None:
+        self.change_config(replace(self.config, video=video, advanced=advanced))
+
+    def calibrate(self, name: str) -> CalibrationView:
+        """Open the calibration mode for the moving head, in the place of the operation."""
+        self.arrange_action.setChecked(False)
         [head] = [head for head in self.config.heads if head.name == name]
-        window = CalibrationWindow(self._translator, head, self._output, self)
-        window.changed.connect(self._change_head)
-        window.finished.connect(self._end_calibration)
-        self._calibration = window
-        window.open()
+        colour = self._operation.layer.colours[name]
+        view = CalibrationView(self._translator, head, self._output, colour)
+        view.changed.connect(self._change_head)
+        view.closed.connect(self._end_calibration)
+        self._calibration = view
+        self._show_page(view)
         self.refresh()
-        return window
+        return view
 
     def _calibrate_next(self) -> None:
         """Calibrate the first moving head that needs it."""
@@ -374,33 +515,17 @@ class MainWindow(QMainWindow):
         [head] = [head for head in self.config.heads if head.name == name]
         self._change_head(replace(head, card=place))
 
-    def _show_wash_settings(self, name: str) -> None:
-        """Does not block the main window, so that the operation can go on."""
-        if self.wash_dialog is not None:
-            self.wash_dialog.close()
-            self.wash_dialog.deleteLater()
-        [head] = [head for head in self.config.heads if head.name == name]
-        settings = self.engine.settings(name)
-        dialog = WashDialog(self._translator, name, settings, self, calculated=head.is_timed)
-        dialog.changed.connect(partial(self.engine.change_settings, name))
-        dialog.save_clicked.connect(partial(self._store_wash_settings, name))
-        self.wash_dialog = dialog
-        self._wash_name = name
-        dialog.show()
-
-    def _show_brightness(self, name: str, value: float) -> None:
-        """The open settings menu reports all its values, so it must have the current one."""
-        if self.wash_dialog is not None and self._wash_name == name:
-            self.wash_dialog.max_brightness.setValue(value * 100)
-
     def _store_wash_settings(self, name: str) -> None:
         [head] = [head for head in self.config.heads if head.name == name]
         self._change_head(replace(head, settings=self.engine.settings(name)))
 
     def _end_calibration(self) -> None:
-        if self._calibration is not None:
-            self._calibration.deleteLater()
-        self._calibration = None
+        if self._calibration is None:
+            return
+        view, self._calibration = self._calibration, None
+        self._remove_page(view)
+        if self._list_after:
+            self.open_settings(Page.HEADS)
 
     def _change_head(self, head: MovingHead) -> None:
         heads = tuple(head if old.name == head.name else old for old in self.config.heads)
@@ -419,6 +544,8 @@ class MainWindow(QMainWindow):
         box.open()
 
     def _open(self) -> None:
+        if not self._leave_page():
+            return
         name, _ = QFileDialog.getOpenFileName(
             self, self._text("menu.open"), str(self._store.path.parent), self._filter()
         )

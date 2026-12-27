@@ -76,6 +76,7 @@ def test_bar_and_cards_never_change_their_size(make: Make) -> None:
         window = operator.window
         return operator.bar().size(), operator.card("A").size(), window.video.size()
 
+    operator.card("A").select_button.click()
     before = sizes()
     operator.card("A").quick_button.click()
     assert sizes() == before
@@ -476,5 +477,11 @@ def test_pointer_shows_what_a_click_does(make: Make) -> None:
     assert operator.card("A").cursor().shape() == Qt.CursorShape.ArrowCursor
     assert shape(*tag(operator, "A")) == Qt.CursorShape.PointingHandCursor
     assert shape(*tag(operator, "B")) == Qt.CursorShape.BitmapCursor
+    # The pointer has the name of the selected one, and none when nothing is selected.
+    named = video.cursor().pixmap().toImage()
+    operator.card("A").select_button.click()
+    operator.refresh()
+    assert shape(0.75, 0.7) == Qt.CursorShape.BitmapCursor
+    assert video.cursor().pixmap().toImage() != named
     operator.window.release_all_button.click()
     assert shape(0.75, 0.7) == Qt.CursorShape.ArrowCursor

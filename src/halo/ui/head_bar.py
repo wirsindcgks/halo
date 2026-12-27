@@ -12,14 +12,17 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QSlider,
     QVBoxLayout,
+    QWidget,
 )
 
-from halo.ui.head_card import BUTTON_HEIGHT, HeadState, ShortLabel, show_state
+from halo.ui.head_card import BUTTON_HEIGHT, HeadState, ShortLabel, colour_bar, show_state
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
-from halo.ui.theme import BORDER, DARK_TEXT, DISABLED, MUTED, TEXT
+from halo.ui.theme import BORDER, DARK_TEXT, DISABLED, MUTED, PANEL, PANEL_RADIUS, TEXT
+from halo.ui.widgets import heading, segment
 
 SHORTCUTS = 9
 
@@ -45,10 +48,43 @@ class Shown:
     mode: Mode
     brightness: float
     """From 0 to 1."""
+    settings_open: bool = False
+
+
+class HintBar(QFrame):
+    """In the place of the bar while no moving head is selected or the cards are arranged."""
+
+    def __init__(self, button: QPushButton) -> None:
+        super().__init__()
+        self.setProperty("panel", True)
+        self._title = heading("")
+        self._detail = QLabel()
+        self._detail.setProperty("note", True)
+        self._detail.setWordWrap(True)
+        self._texts = texts = QVBoxLayout()
+        texts.setSpacing(4)
+        texts.addStretch()
+        texts.addWidget(self._title)
+        texts.addWidget(self._detail)
+        texts.addStretch()
+        self._row = layout = QHBoxLayout(self)
+        layout.setContentsMargins(16, 8, 16, 8)
+        layout.setSpacing(16)
+        layout.addLayout(texts, 1)
+        layout.addWidget(button)
+
+    def show_texts(self, title: str, detail: str) -> None:
+        if detail == self._detail.text():
+            return
+        self._title.setText(title)
+        self._detail.setText(detail)
+        for layout in (self._texts, self._row):
+            layout.invalidate()  # While this is hidden, Qt keeps the height of the old text.
 
 
 class HeadBar(QFrame):
-    """Nothing in it moves or disappears: what cannot be used is disabled."""
+    """Nothing in it moves or disappears during the operation: what cannot be used is disabled.
+    Only the width of the window decides how many rows it has."""
 
     control_clicked = Signal()
     """Take or release control."""
@@ -76,8 +112,6 @@ class HeadBar(QFrame):
         self.position_button = QPushButton(icon("position"), self._text("bar.position"))
         self.position_button.setToolTip(self._text("bar.position_tip"))
         self._modes = QButtonGroup(self)
-        modes = QHBoxLayout()
-        modes.setSpacing(0)
         for button, mode in (
             (self.automatic_button, Mode.AUTOMATIC),
             (self.position_button, Mode.POSITION),
@@ -85,7 +119,9 @@ class HeadBar(QFrame):
             button.setCheckable(True)
             button.clicked.connect(partial(self.mode_clicked.emit, mode))
             self._modes.addButton(button)
-            modes.addWidget(button)
+
+        modes = segment((self.automatic_button, self.position_button))
+        modes.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
         self.brightness = QSlider(Qt.Orientation.Horizontal)
         self.brightness.setRange(0, 100)
@@ -100,6 +136,7 @@ class HeadBar(QFrame):
         self.settings_button = QPushButton(icon("settings"), "")
         self.settings_button.setToolTip(self._text("card.settings"))
         self.settings_button.setAccessibleName(self._text("card.settings"))
+        self.settings_button.setCheckable(True)
         self.settings_button.clicked.connect(self.settings_clicked)
         self.control_button = QPushButton()
         self.control_button.clicked.connect(self.control_clicked)
@@ -107,6 +144,7 @@ class HeadBar(QFrame):
         for button in self._buttons:
             button.setFixedHeight(BUTTON_HEIGHT)
             button.setIconSize(QSize(20, 20))
+            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.settings_button.setFixedWidth(BUTTON_HEIGHT)
         # Wide enough for both texts, so that the other controls stay at their places.
         widths: list[int] = []
@@ -115,30 +153,74 @@ class HeadBar(QFrame):
             widths.append(self.control_button.sizeHint().width())
         self.control_button.setFixedWidth(max(widths) + 12)
 
-        grid = QGridLayout(self)
-        grid.setContentsMargins(12, 8, 12, 8)
-        grid.setHorizontalSpacing(16)
-        grid.setVerticalSpacing(2)
-        grid.addLayout(texts, 0, 0, 2, 1)
-        grid.addWidget(QLabel(self._text("bar.click")), 0, 1)
-        grid.addLayout(modes, 1, 1)
-        heading = QHBoxLayout()
-        heading.addWidget(ShortLabel(self._text("wash.max_brightness")), 1)
-        heading.addWidget(self.percent_label)
-        grid.addLayout(heading, 0, 2)
-        grid.addWidget(self.brightness, 1, 2)
-        grid.addWidget(self.settings_button, 1, 3)
-        grid.addWidget(self.control_button, 1, 4)
-        grid.setColumnStretch(0, 2)
-        grid.setColumnStretch(2, 3)
-        grid.setColumnMinimumWidth(0, 100)
+        self._grid = QGridLayout(self)
+        self._grid.setContentsMargins(16, 10, 16, 12)
+        self._grid.setHorizontalSpacing(16)
+        self._grid.setVerticalSpacing(2)
+        self._mark = colour_bar(BORDER, 40)
+        self._who = QWidget()
+        who = QHBoxLayout(self._who)
+        who.setContentsMargins(0, 0, 0, 0)
+        who.setSpacing(12)
+        who.addWidget(self._mark)
+        who.addLayout(texts, 1)
+        self._click_label = QLabel(self._text("bar.click"))
+        self._modes_frame = modes
+        self._above = QWidget()
+        above = QHBoxLayout(self._above)
+        above.setContentsMargins(0, 0, 0, 0)
+        above.addWidget(ShortLabel(self._text("wash.max_brightness")), 1)
+        above.addWidget(self.percent_label)
+        self.hint = ShortLabel()
+        self.hint.setObjectName("hint")
+        self.set_rows(1)
         # The height with all texts, so that the picture above never changes its size.
         example = HeadState(self._text("card.released"))
         self.show_head(Shown("W1", BORDER, 1, example, False, True, Mode.AUTOMATIC, 1.0))
         for label in self.findChildren(QLabel):
             label.ensurePolished()
-        self.setFixedHeight(self.sizeHint().height())
+        self._fix_height()
         self.show_head(None)
+
+    def set_rows(self, rows: int) -> None:
+        """How many rows the controls take: 1 in a wide window, up to 3 in a narrow one."""
+        grid = self._grid
+        while grid.takeAt(0) is not None:
+            pass
+        for index in range(5):
+            grid.setColumnStretch(index, 0)
+            grid.setColumnMinimumWidth(index, 0)
+            grid.setRowMinimumHeight(index, 0)
+        # Row, column, height and width of each part.
+        parts = (self._who, self._click_label, self._modes_frame, self._above, self.brightness)
+        parts += (self.settings_button, self.control_button, self.hint)
+        if rows == 1:
+            places = ((0, 0, 2, 1), (0, 1, 1, 1), (1, 1, 1, 1), (0, 2, 1, 1), (1, 2, 1, 1))
+            places += ((1, 3, 1, 1), (1, 4, 1, 1), (2, 0, 1, 5))
+            stretches = {0: 2, 2: 3}
+            grid.setColumnMinimumWidth(0, 100)
+        elif rows == 2:
+            places = ((0, 0, 1, 2), None, (1, 0, 2, 1), (1, 1, 1, 3), (2, 1, 1, 3))
+            places += ((0, 2, 1, 1), (0, 3, 1, 1), (3, 0, 1, 4))
+            stretches = {0: 3, 1: 2}
+        else:
+            places = ((0, 0, 1, 1), None, (1, 0, 1, 3), (2, 0, 1, 3), (3, 0, 1, 3))
+            places += ((0, 1, 1, 1), (0, 2, 1, 1), None)  # The hint would be cut off.
+            stretches = {0: 1}
+        for part, place in zip(parts, places, strict=True):
+            part.setVisible(place is not None)
+            if place is not None:
+                grid.addWidget(part, *place)
+        for column, stretch in stretches.items():
+            grid.setColumnStretch(column, stretch)
+        if rows < 3:
+            grid.setRowMinimumHeight(rows + 1, 24)
+        grid.setVerticalSpacing(2 if rows == 1 else 8)
+        self._fix_height()
+
+    def _fix_height(self) -> None:
+        self._grid.invalidate()
+        self.setFixedHeight(self._grid.sizeHint().height())
 
     @property
     def _buttons(self) -> tuple[QPushButton, ...]:
@@ -152,6 +234,7 @@ class HeadBar(QFrame):
         if colour != self._colour:
             self._colour = colour
             self.setStyleSheet(_style(colour))
+            self._mark.setStyleSheet(f"background: {colour}; border: none")
         name = "" if head is None else head.name
         if self.name_label.text() != name:
             self.name_label.setText(name)
@@ -169,9 +252,16 @@ class HeadBar(QFrame):
         self.percent_label.setText("" if head is None else f"{percent} %")
         self.brightness.setEnabled(head is not None)
         self.settings_button.setEnabled(head is not None)
+        self.settings_button.setChecked(head is not None and head.settings_open)
         engaged = head is not None and head.engaged
         self._show_control(engaged, 0 if head is None else head.number)
         self.control_button.setEnabled(engaged or (head is not None and head.usable))
+
+    def show_hint(self, text: str) -> None:
+        """What to do next with the moving head."""
+        if self.hint.text() != text:
+            self.hint.setText(text)
+            self.hint.setToolTip(text)
 
     def _show_control(self, engaged: bool, number: int) -> None:
         text = self._text("card.release" if engaged else "card.engage")
@@ -187,13 +277,15 @@ class HeadBar(QFrame):
 
 def _style(colour: str) -> str:
     return f"""
-#bar {{ border: none; border-left: 5px solid {colour}; }}
+#bar {{
+    background: {PANEL}; border: 1px solid {BORDER}; border-radius: {PANEL_RADIUS}px;
+}}
 #bar QLabel {{ color: {MUTED}; }}
 #bar QPushButton {{ font-size: 14px; padding: 4px 8px; }}
 #bar QPushButton:checked {{ background: {colour}; border-color: {colour}; color: {DARK_TEXT}; }}
 #bar QPushButton:checked:disabled {{
     background: {BORDER}; border-color: {BORDER}; color: {DISABLED};
 }}
-#bar QSlider::sub-page:enabled, #bar QSlider::handle:enabled {{ background: {colour}; }}
+#bar QSlider::sub-page:enabled {{ background: {colour}; }}
 #bar #name {{ font-size: 17px; font-weight: bold; color: {TEXT}; }}
 """
