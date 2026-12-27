@@ -29,7 +29,7 @@ HEAD_COLOURS = (
 
 STYLE = f"""
 QPushButton, QToolButton {{
-    background: {BUTTON}; border: 1px solid {BORDER}; border-radius: 6px; padding: 6px 10px;
+    background: {BUTTON}; border: 1px solid {BORDER}; border-radius: 0; padding: 6px 10px;
 }}
 QPushButton:hover, QToolButton:hover {{ background: #363b46; }}
 QPushButton:pressed, QToolButton:pressed {{ background: #434957; }}
@@ -45,11 +45,16 @@ QToolBar QToolButton:disabled {{ background: transparent; }}
 QToolBar QToolButton:hover {{ background: {BUTTON}; }}
 QToolBar QToolButton:checked {{ background: {ACCENT}; }}
 QCheckBox::indicator {{
-    width: 18px; height: 18px; border: 2px solid {MUTED}; border-radius: 4px;
+    width: 18px; height: 18px; border: 2px solid {MUTED};
 }}
 QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
+QSlider::groove:horizontal {{ height: 4px; background: {BORDER}; }}
+QSlider::sub-page:horizontal {{ background: {ACCENT}; }}
+QSlider::handle:horizontal {{ width: 12px; margin: -10px 0; background: {ACCENT}; }}
+QSlider::sub-page:horizontal:disabled {{ background: {BORDER}; }}
+QSlider::handle:horizontal:disabled {{ background: {DISABLED}; }}
 QMenu {{ border: 1px solid {BORDER}; padding: 4px; }}
-QMenu::item {{ padding: 8px 20px; border-radius: 4px; }}
+QMenu::item {{ padding: 8px 20px; }}
 QMenu::item:selected {{ background: #363b46; }}
 QMenu::item:disabled {{ color: {DISABLED}; }}
 QToolTip {{ background: {BUTTON}; color: {TEXT}; border: 1px solid {BORDER}; padding: 4px; }}

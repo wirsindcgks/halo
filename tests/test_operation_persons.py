@@ -44,8 +44,7 @@ def test_position_mode_works_without_a_model(make: Make, video: VideoSource) -> 
     operator = make(A)
     play(operator, video)
     operator.wait_for(lambda: "no model here" in operator.window.detection_message)
-    operator.card("A").engage_button.click()
-    operator.card("A").position_button.click()
+    operator.card("A").quick_button.click()
     operator.click(0.5, 0.5)
     assert operator.window.engine.status("A").active
 
@@ -61,8 +60,8 @@ def test_marks_disappear_without_a_camera(make: Make, video: VideoSource) -> Non
 
 
 def follow(operator: Operator, name: str, person: Detection) -> None:
-    operator.card(name).engage_button.click()
-    operator.card(name).person_button.click()
+    """Two clicks are enough: take control and choose the person."""
+    operator.card(name).quick_button.click()
     operator.click((person.left + person.right) / 2, 0.3)
 
 
@@ -100,15 +99,47 @@ def test_person_is_followed_in_the_dark_until_they_are_lost(make: Make, video: V
     assert not operator.card("A").quick_button.isEnabled()
 
 
-def test_click_beside_the_persons_is_ignored(make: Make, video: VideoSource) -> None:
+def test_click_beside_the_persons_lights_the_position(make: Make, video: VideoSource) -> None:
     operator = make(A)
     operator.detector = FakePersonDetector([LEFT])
     play(operator, video)
     operator.wait_for(lambda: len(operator.window.video.persons) == 1)
-    operator.card("A").engage_button.click()
-    operator.card("A").person_button.click()
+    operator.card("A").quick_button.click()
     operator.click(0.5, 0.5)
-    assert not operator.window.engine.status("A").active
+    status = operator.window.engine.status("A")
+    assert status.person is None and status.position == pytest.approx((0.5, 0.5), abs=0.01)
+
+
+def test_position_is_lit_on_a_person_until_the_release(make: Make, video: VideoSource) -> None:
+    operator = make(A)
+    operator.detector = FakePersonDetector([LEFT])
+    play(operator, video)
+    operator.wait_for(lambda: len(operator.window.video.persons) == 1)
+    operator.card("A").quick_button.click()
+    operator.bar().position_button.click()
+    operator.click(0.3, 0.3)
+    status = operator.window.engine.status("A")
+    assert status.active and status.person is None
+    operator.bar().control_button.click()
+    operator.wait_for(lambda: operator.window.engine.all_released)
+    operator.bar().control_button.click()
+    assert operator.bar().automatic_button.isChecked()
+    operator.click(0.3, 0.3)
+    assert operator.window.engine.status("A").person is not None
+
+
+def test_lost_person_is_chosen_again_with_one_click(make: Make, video: VideoSource) -> None:
+    operator = make(A)
+    operator.detector = FakePersonDetector([RIGHT])
+    play(operator, video)
+    operator.wait_for(lambda: len(operator.window.video.persons) == 1)
+    follow(operator, "A", RIGHT)
+    operator.window.engine.see([], 0.0)
+    operator.window.engine._heads["A"].lose_person()  # pyright: ignore[reportPrivateUsage]
+    assert operator.card("A").state_label.text() == "Person lost"
+    operator.wait_for(lambda: bool(operator.window.engine._persons))  # pyright: ignore
+    operator.click(0.7, 0.3)
+    assert operator.window.engine.status("A").person is not None
 
 
 @pytest.mark.parametrize(("min_rate", "warned"), [(1.0, False), (59.0, True)])
@@ -120,20 +151,21 @@ def test_rate_is_shown_with_a_warning_when_it_is_too_low(
     advanced = AdvancedSettings(min_rate=min_rate)
     operator.window.change_config(replace(operator.window.config, advanced=advanced, video=video))
     status = operator.window.detection_status
-    operator.wait_for(lambda: any(digit in status.text() for digit in "123456789"))
+    operator.wait_for(lambda: any(digit in status.toolTip() for digit in "123456789"))
     operator.window.resize(640, 480)  # The warning must also fit into a small window.
     QTest.qWait(1200)
     operator.window.refresh()
     assert status.isVisible()
-    assert "fps" in status.text()
-    assert ("slow" in status.text()) is warned
+    assert "fps" in status.toolTip()
+    assert ("slow" in status.text() and "fps" in status.text()) is warned
+    assert ("good" in status.text()) is not warned
 
 
-def test_rate_is_visible_without_a_camera(make: Make) -> None:
+def test_missing_detection_is_shown_without_a_camera(make: Make) -> None:
     operator = make(A)
     operator.refresh()
     assert operator.window.detection_status.isVisible()
-    assert "0" in operator.window.detection_status.text()
+    assert operator.window.detection_status.text() == "No detection"
 
 
 def test_hardware_and_fallback_to_the_cpu_are_shown(make: Make, video: VideoSource) -> None:
@@ -141,7 +173,7 @@ def test_hardware_and_fallback_to_the_cpu_are_shown(make: Make, video: VideoSour
     detector = FakePersonDetector([LEFT])
     operator.detector = detector
     play(operator, video)
-    operator.wait_for(lambda: "FAKE" in operator.window.detection_status.text())
+    operator.wait_for(lambda: "FAKE" in operator.window.detection_status.toolTip())
     assert operator.window.detection_message == ""
     detector.fallback = "CUDA: out of memory"
     operator.window.refresh()
@@ -152,11 +184,11 @@ def test_other_hardware_loads_the_model_again(make: Make, video: VideoSource) ->
     operator = make(A)
     operator.detector = FakePersonDetector([])
     play(operator, video)
-    operator.wait_for(lambda: "FAKE" in operator.window.detection_status.text())
+    operator.wait_for(lambda: "FAKE" in operator.window.detection_status.toolTip())
     other = FakePersonDetector([])
     other.hardware = "OTHER"
     operator.detector = other
     config = operator.window.config
     advanced = replace(config.advanced, acceleration=Acceleration.CPU)
     operator.window.change_config(replace(config, advanced=advanced))
-    operator.wait_for(lambda: "OTHER" in operator.window.detection_status.text())
+    operator.wait_for(lambda: "OTHER" in operator.window.detection_status.toolTip())

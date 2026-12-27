@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from operation import FAST, POINTS, Make
+from operation import FAST, POINTS, Make, Operator
 from PySide6.QtCore import QPoint
 from PySide6.QtGui import QContextMenuEvent
 from PySide6.QtWidgets import QApplication
@@ -17,6 +17,11 @@ from halo.ui.wash_dialog import WashDialog
 
 START = WashSettings(wait_time=1.5, max_brightness=0.8, fade_in=0.5, fade_out=2.5, move_lit=True)
 HEAD = MovingHead("A", points=POINTS, settings=FAST, profile="Lightkey")
+
+
+def open_settings(operator: Operator) -> None:
+    operator.card("A").select_button.click()
+    operator.bar().settings_button.click()
 
 
 def test_dialog_shows_and_reports_all_settings(qapp: QApplication) -> None:
@@ -45,14 +50,14 @@ def test_dialog_shows_the_reserve_when_the_time_is_calculated(qapp: QApplication
 
 def test_menu_shows_the_reserve_for_a_moving_head_with_times(make: Make) -> None:
     operator = make(replace(HEAD, pan_time=3, tilt_time=2))
-    operator.card("A").settings_button.click()
+    open_settings(operator)
     dialog = operator.window.wash_dialog
     assert dialog is not None and dialog.reserve.isVisible()
 
 
 def test_menu_opens_by_right_click_and_by_touch(make: Make) -> None:
     operator = make(HEAD)
-    operator.card("A").settings_button.click()
+    open_settings(operator)
     dialog = operator.window.wash_dialog
     assert dialog is not None and dialog.isVisible()
     dialog.close()
@@ -73,13 +78,12 @@ def test_changes_apply_at_once_but_are_only_stored_on_request(
         return store.config.heads[0].settings
 
     operator = make(HEAD)
-    operator.card("A").engage_button.click()
-    operator.card("A").position_button.click()
+    operator.card("A").quick_button.click()
     operator.click(0.5, 0.5)
     operator.wait_for(
         lambda: bool(operator.output.sent) and operator.output.sent[-1][1].dimmer == 1
     )
-    operator.card("A").settings_button.click()
+    open_settings(operator)
     dialog = operator.window.wash_dialog
     assert dialog is not None
     dialog.max_brightness.setValue(40)
@@ -93,9 +97,25 @@ def test_changes_apply_at_once_but_are_only_stored_on_request(
 def test_menu_shows_the_current_values_again(make: Make) -> None:
     operator = make(HEAD)
     for expected in (100, 30):
-        operator.card("A").settings_button.click()
+        open_settings(operator)
         dialog = operator.window.wash_dialog
         assert dialog is not None
         assert dialog.max_brightness.value() == expected
         dialog.max_brightness.setValue(30)
         dialog.close()
+
+
+def test_bar_and_open_menu_show_the_same_brightness(make: Make) -> None:
+    operator = make(HEAD, replace(HEAD, name="B"))
+    open_settings(operator)
+    dialog = operator.window.wash_dialog
+    assert dialog is not None
+    operator.bar().brightness.setValue(40)
+    assert dialog.max_brightness.value() == 40
+    dialog.fade_in.setValue(3)  # Reports all values.
+    assert operator.window.engine.settings("A").max_brightness == 0.4
+    dialog.max_brightness.setValue(70)
+    assert operator.bar().brightness.value() == 70
+    operator.card("B").select_button.click()
+    operator.bar().brightness.setValue(20)  # The menu belongs to A.
+    assert dialog.max_brightness.value() == 70

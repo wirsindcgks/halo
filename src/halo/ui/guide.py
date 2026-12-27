@@ -9,7 +9,7 @@ from halo.ui.icons import icon
 from halo.ui.theme import ACCENT, BORDER, DARK_TEXT, TEXT, WINDOW
 
 STYLE = f"""
-#guide {{ background: {WINDOW}; border: 1px solid {BORDER}; border-radius: 10px; }}
+#guide {{ background: {WINDOW}; border: 1px solid {BORDER}; }}
 #guide QLabel {{ font-size: 17px; font-weight: bold; }}
 #guide QPushButton {{ font-size: 15px; text-align: left; padding: 8px 14px; }}
 #guide QPushButton:enabled {{ background: {ACCENT}; color: {DARK_TEXT}; }}

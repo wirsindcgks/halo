@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
+    QPushButton,
     QSizePolicy,
     QToolBar,
     QToolButton,
@@ -86,9 +87,12 @@ class MainWindow(QMainWindow):
         self.engine = Engine(self._output)
         self._operation = OperationView(translator, self.engine)
         self._operation.settings_wanted.connect(self._show_wash_settings)
+        self._operation.brightness_changed.connect(self._show_brightness)
         self.wash_dialog: WashDialog | None = None
+        self._wash_name = ""
         self._operation.card_moved.connect(self._move_card)
         self.cards = self._operation.layer
+        self.bar = self._operation.bar
         self.video = self._operation.video
         self.guide = Guide(translator, self.video)
         self.guide.camera_clicked.connect(self._choose_source)
@@ -129,6 +133,11 @@ class MainWindow(QMainWindow):
             icon("save"), self._text("menu.save_as"), self._save_as
         )
         menu.addSeparator()
+        self.arrange_action = menu.addAction(icon("arrange"), self._text("menu.arrange"))
+        self.arrange_action.setCheckable(True)
+        self.arrange_action.toggled.connect(self._operation.set_arranging)
+        self.arrange_done_button = self._operation.done_button
+        self._operation.arranging_done.connect(partial(self.arrange_action.setChecked, False))
         menu.addAction(icon("settings"), self._text("menu.advanced"), self._edit_advanced)
         self.calibration_menu = QMenu(self)
 
@@ -156,10 +165,13 @@ class MainWindow(QMainWindow):
         space = QWidget()
         space.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         bar.addWidget(space)
-        self.arrange_action = bar.addAction(icon("arrange"), self._text("menu.arrange"))
-        self.arrange_action.setCheckable(True)
-        self.arrange_action.setToolTip(self._text("main.hint_arrange"))
-        self.arrange_action.toggled.connect(self._operation.set_arranging)
+        self.release_all_button = QPushButton(icon("released"), self._text("menu.release_all"))
+        self.release_all_button.setMinimumHeight(44)
+        self.release_all_button.setToolTip(self._text("menu.release_all_tip"))
+        self.release_all_button.clicked.connect(self._operation.release_all)
+        bar.addWidget(self.release_all_button)
+        # A toolbar hides what does not fit. "Release all" must always be there.
+        bar.setMinimumWidth(bar.sizeHint().width())
 
     @property
     def config(self) -> Config:
@@ -187,6 +199,9 @@ class MainWindow(QMainWindow):
             return
         self._operation.refresh()
         self._lock_setup(not self.engine.all_released)
+        self.release_all_button.setEnabled(
+            any(self.engine.status(head.name).engaged for head in self.config.heads)
+        )
         self._show_detection()
         views: list[VideoView] = [self.video]
         if self._calibration is not None:
@@ -314,9 +329,8 @@ class MainWindow(QMainWindow):
             else None
         )
         is_slow = self._slow_since is not None and time.perf_counter() - self._slow_since > 1
-        self._operation.show_detection_rate(
-            rate, is_slow, detector.hardware if is_running and detector is not None else ""
-        )
+        hardware = detector.hardware if is_running and detector is not None else ""
+        self._operation.show_detection(rate, is_running and rate > 0, is_slow, hardware)
         self._operation.message.setText(text)
         self._operation.message.setVisible(bool(text))
 
@@ -371,7 +385,13 @@ class MainWindow(QMainWindow):
         dialog.changed.connect(partial(self.engine.change_settings, name))
         dialog.save_clicked.connect(partial(self._store_wash_settings, name))
         self.wash_dialog = dialog
+        self._wash_name = name
         dialog.show()
+
+    def _show_brightness(self, name: str, value: float) -> None:
+        """The open settings menu reports all its values, so it must have the current one."""
+        if self.wash_dialog is not None and self._wash_name == name:
+            self.wash_dialog.max_brightness.setValue(value * 100)
 
     def _store_wash_settings(self, name: str) -> None:
         [head] = [head for head in self.config.heads if head.name == name]

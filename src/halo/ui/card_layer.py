@@ -6,7 +6,7 @@ from functools import partial
 from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Signal
 
 from halo.core.devices import MovingHead
-from halo.ui.head_card import BUTTON_HEIGHT, WIDTH, HeadCard
+from halo.ui.head_card import HEIGHT, WIDTH, HeadCard
 from halo.ui.i18n import Translator
 from halo.ui.theme import HEAD_COLOURS
 from halo.ui.video_view import VideoView
@@ -51,7 +51,7 @@ class CardLayer(QObject):
         self.cards = {}
         for index, name in enumerate(known):
             self.colours[name] = HEAD_COLOURS[index % len(HEAD_COLOURS)]
-            card = HeadCard(self._translator, name, index + 1, self.colours[name])
+            card = HeadCard(self._translator, name, self.colours[name])
             card.setParent(self._view)
             card.set_arranging(self._arranging)
             card.dragged.connect(partial(self._put, card))
@@ -61,20 +61,16 @@ class CardLayer(QObject):
         return True
 
     def arrange(self) -> None:
-        """Put all cards to their places. The picture or the size of a card may have changed."""
+        """Put all cards to their places. The picture may have changed."""
         rect = self._picture()
         columns = max((self._view.width() - GAP) // (WIDTH + GAP), 1)
         for index, card in enumerate(self.cards.values()):
-            size = card.sizeHint()
-            if card.size() != size:
-                card.resize(size)
             if card.is_dragged:
                 continue
             place = self._places[index]
             if place is None:
                 row, column = divmod(index, columns)
-                height = BUTTON_HEIGHT + 14
-                at = QPoint(GAP + column * (WIDTH + GAP), GAP + row * (height + GAP))
+                at = QPoint(GAP + column * (WIDTH + GAP), GAP + row * (HEIGHT + GAP))
             else:
                 x, y = place
                 at = QPointF(
