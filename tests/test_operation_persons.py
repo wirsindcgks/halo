@@ -16,6 +16,8 @@ from halo.ui.theme import HEAD_COLOURS, LIGHT_OFF
 
 LEFT = Detection(0.2, 0.1, 0.4, 0.9, 0.9)
 RIGHT = Detection(0.6, 0.1, 0.8, 0.9, 0.8)
+WITH_TEXTS = 2000
+"""Wide enough for the texts of the toolbar with the fonts of every system."""
 
 
 @pytest.fixture
@@ -196,6 +198,7 @@ def test_rate_is_shown_with_a_warning_when_it_is_too_low(
     operator.detector = FakePersonDetector([])
     advanced = AdvancedSettings(min_rate=min_rate)
     operator.window.change_config(replace(operator.window.config, advanced=advanced, video=video))
+    operator.window.resize(WITH_TEXTS, 700)
     status = operator.window.detection_status
     operator.wait_for(lambda: any(digit in status.toolTip() for digit in "123456789"))
     QTest.qWait(1200)
@@ -206,12 +209,14 @@ def test_rate_is_shown_with_a_warning_when_it_is_too_low(
     assert ("good" in status.text()) is not warned
     operator.window.resize(640, 480)  # A small window shows only the warning.
     short = operator.window._operation.detection_short  # pyright: ignore[reportPrivateUsage]
-    assert short.isVisible() and not status.isVisible()
+    operator.wait_for(lambda: short.isVisible())
+    assert not status.isVisible()
     assert ("fps" in short.text()) is warned
 
 
 def test_missing_detection_is_shown_without_a_camera(make: Make) -> None:
     operator = make(A)
+    operator.window.resize(WITH_TEXTS, 700)
     operator.refresh()
     assert operator.window.detection_status.isVisible()
     assert operator.window.detection_status.text() == "No detection"
