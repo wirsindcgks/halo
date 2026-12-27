@@ -2,8 +2,10 @@
 picture, and the bar for the selected one."""
 
 import math
+import sys
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, replace
+from enum import Enum, auto
 from functools import cache, partial
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
@@ -11,6 +13,8 @@ from PySide6.QtGui import (
     QColor,
     QCursor,
     QEnterEvent,
+    QFont,
+    QFontMetricsF,
     QKeySequence,
     QLinearGradient,
     QMouseEvent,
@@ -19,27 +23,53 @@ from PySide6.QtGui import (
     QPen,
     QPixmap,
     QPolygonF,
+    QResizeEvent,
     QShortcut,
 )
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from halo.core.devices import MovingHead
 from halo.core.engine import Engine
 from halo.core.interfaces import Person
+from halo.core.settings import WashSettings
 from halo.ui.card_layer import CardLayer, Grid
-from halo.ui.head_bar import SHORTCUTS, HeadBar, Mode, Shown
-from halo.ui.head_card import describe
+from halo.ui.head_bar import SHORTCUTS, HeadBar, HintBar, Mode, Shown
+from halo.ui.head_card import BUTTON_HEIGHT, describe
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
-from halo.ui.theme import ACCENT, DARK_TEXT, GOOD, LIGHT_OFF, MUTED, WARNING
+from halo.ui.theme import ACCENT, DARK_TEXT, DISABLED, GOOD, LIGHT_OFF, MUTED, WARNING
 from halo.ui.video_view import VideoView
+from halo.ui.wash_panel import WashPanel
+from halo.ui.widgets import MAX_WIDTH, scrolling
 
 LAMP_WIDTH = 4
 NOTE_MS = 2000
 """How long the reason why a click did nothing stays in the picture."""
 NOTE_SIZE = 6
-CURSOR_SIZE = 32
+ARROW = ((1.5, 1.5), (1.5, 18.5), (5.9, 14.6), (8.8, 21.2), (11.8, 19.9), (8.9, 13.4), (14.8, 13.1))
+"""The outline of the mouse pointer. It points with the first corner."""
+CURSOR_NAME_WIDTH = 110
+"""Longer names are cut off at the mouse pointer."""
+BOX_RADIUS = 3
 TAG_REACH = 6
+WIDE = 860
+NARROW = 600
+"""From these widths on, a window is wide, or no longer narrow."""
+SPACE = 8
+MIN_WIDTH = 340
+MIN_PICTURE = 180
+COMFORTABLE_PICTURE = 260
+"""The settings take the place of the bar rather than making the picture lower than this."""
+MIN_LIST = 72
+GUIDE_HEIGHT = 300
+"""The guide for the setup fits into a picture of this height."""
 """The name tags are small for a finger."""
 
 
@@ -120,10 +150,10 @@ class OperationVideo(VideoView):
         )
         if over_name:
             self.setCursor(Qt.CursorShape.PointingHandCursor)
-        elif self._colour is None:
+        elif self._colour is None or self._selected is None:
             self.unsetCursor()
         else:
-            self.setCursor(_cross(self._colour))
+            self.setCursor(_named_arrow(self._selected, self._colour))
 
     def enterEvent(self, event: QEnterEvent) -> None:
         self._move_mouse(event.position())
@@ -207,15 +237,14 @@ class OperationVideo(VideoView):
             box = person.box
             rect = QRectF(self.to_widget(box.left, box.top), self.to_widget(box.right, box.bottom))
             colour = followed.get(person.id)
-            if person is hovered and self._colour is not None:
-                painter.fillRect(rect, _transparent(self._colour, 60))
-                painter.setPen(QPen(QColor(self._colour), 6))
-                painter.drawRect(rect)
+            names = [target for target in self.targets if target.person == person.id]
+            # The one a click would choose has the colour of the selected moving head.
+            chosen = self._colour if person is hovered else None
+            if chosen is not None and self._selected not in [target.name for target in names]:
+                painter.fillRect(rect, _transparent(chosen, 35))
             if colour is None:
-                painter.setPen(QPen(QColor(255, 255, 255, 150), 1.5))
-                painter.drawRect(rect)
+                _paint_box(painter, rect, QColor(chosen or "#d5d8de"))
             else:
-                names = [target for target in self.targets if target.person == person.id]
                 self._paint_marked(painter, rect, colour, names)
         visible = {person.id for person in self.persons}
         for target in self.targets:
@@ -240,23 +269,25 @@ class OperationVideo(VideoView):
     def _paint_marked(
         self, painter: QPainter, rect: QRectF, colour: str, targets: list[Target]
     ) -> None:
-        """A box with the names of the moving heads on its top edge."""
-        painter.setPen(QPen(QColor(colour), 2.5))
-        painter.drawRect(rect)
+        """A box with the names of the moving heads above it."""
+        _paint_box(painter, rect, QColor(colour))
         font = painter.font()
         font.setBold(True)
         painter.setFont(font)
         left = rect.left() - 1
+        painter.setBrush(Qt.BrushStyle.NoBrush)
         for target in targets:
             size = painter.fontMetrics().size(0, target.name)
             tag = QRectF(left, 0, size.width() + 12, size.height() + 4)
-            tag.moveBottom(rect.top())
+            tag.moveBottom(rect.top() - 4)
             tag.moveTop(max(tag.top(), 0.0))
             self._tags.append((tag, target.name))
-            painter.fillRect(tag, QColor(target.colour))
+            shape = QPainterPath()
+            shape.addRoundedRect(tag, 4, 4)
+            painter.fillPath(shape, QColor(target.colour))
             painter.setPen(QColor(DARK_TEXT))
             painter.drawText(tag, Qt.AlignmentFlag.AlignCenter, target.name)
-            left = tag.right() + 2
+            left = tag.right() + 4
 
     def _paint_cone(self, painter: QPainter, target: Target, lamp: QPointF, radius: float) -> None:
         at = self.to_widget(*target.position)
@@ -281,33 +312,72 @@ def _transparent(colour: str, alpha: int) -> QColor:
     return result
 
 
+def _paint_box(painter: QPainter, rect: QRectF, colour: QColor) -> None:
+    """A fine line, with a dark edge for light pictures."""
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    for shown, width in ((QColor(0, 0, 0, 90), 3.0), (colour, 1.5)):
+        painter.setPen(QPen(shown, width))
+        painter.drawRoundedRect(rect, BOX_RADIUS, BOX_RADIUS)
+
+
 @cache
-def _cross(colour: str) -> QCursor:
-    """A cross in the colour of a moving head, with a dark edge for light pictures."""
-    pixmap = QPixmap(CURSOR_SIZE, CURSOR_SIZE)
+def _named_arrow(name: str, colour: str) -> QCursor:
+    """The usual arrow with the name of the moving head a click would aim."""
+    font = QFont()
+    font.setPixelSize(12)
+    font.setBold(True)
+    metrics = QFontMetricsF(font)
+    text = metrics.elidedText(name, Qt.TextElideMode.ElideRight, CURSOR_NAME_WIDTH)
+    tag = QRectF(16, 16, math.ceil(metrics.horizontalAdvance(text)) + 12, 18)
+    scale = 2  # Sharp on screens with a high resolution.
+    pixmap = QPixmap(round(tag.right() + 1) * scale, round(tag.bottom() + 1) * scale)
+    pixmap.setDevicePixelRatio(scale)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
-    middle, gap, end = CURSOR_SIZE // 2, 4, CURSOR_SIZE // 2 - 3
-    for shown, width in ((DARK_TEXT, 6), (colour, 3)):
-        painter.setPen(QPen(QColor(shown), width))
-        for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            painter.drawLine(
-                *(middle + x * gap, middle + y * gap, middle + x * end, middle + y * end)
-            )
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    # Like the pointer of the system, so that it does not change its look beside the picture.
+    inside, edge = ("#000000", "#ffffff") if sys.platform == "darwin" else ("#ffffff", "#000000")
+    pen = QPen(QColor(edge), 1.3)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    painter.setBrush(QColor(inside))
+    painter.drawPolygon(QPolygonF([QPointF(x, y) for x, y in ARROW]))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(colour))
+    painter.drawRoundedRect(tag, 4, 4)
+    painter.setFont(font)
+    painter.setPen(QColor(DARK_TEXT))
+    painter.drawText(tag, Qt.AlignmentFlag.AlignCenter, text)
     painter.end()
-    return QCursor(pixmap, middle, middle)
+    return QCursor(pixmap, 1, 1)
+
+
+class Size(Enum):
+    """How much room the window has."""
+
+    WIDE = auto()
+    """The settings are beside the picture."""
+    MEDIUM = auto()
+    """The bar has two rows, and the settings are below it."""
+    NARROW = auto()
+    """The cards are a list below the picture."""
+
+
+MIN_HEIGHTS = {Size.WIDE: 360, Size.MEDIUM: 400, Size.NARROW: 520}
 
 
 class OperationView(QWidget):
     """One moving head at a time is selected. The bar and clicks in the picture belong to it."""
 
-    settings_wanted = Signal(str)
-    brightness_changed = Signal(str, float)
+    settings_saved = Signal(str)
+    """The current settings of the moving head are to be stored."""
     card_moved = Signal(str, object)
     arranging_done = Signal()
 
     def __init__(self, translator: Translator, engine: Engine) -> None:
         super().__init__()
+        self.needs_setup = False
+        """The guide is shown, because no moving head can be used yet."""
         self._translator = translator
         self._text = translator.text
         self._engine = engine
@@ -322,37 +392,126 @@ class OperationView(QWidget):
         self.layer.moved.connect(self.card_moved)
         self.bar = HeadBar(translator)
         self.bar.control_clicked.connect(self._for_selected(self._switch))
-        self.bar.settings_clicked.connect(self._for_selected(self.settings_wanted.emit))
+        self.bar.settings_clicked.connect(self._toggle_settings)
         self.bar.mode_clicked.connect(self._choose_mode)
         self.bar.brightness_changed.connect(self._change_brightness)
-        self.hint = QLabel()
-        self.hint.setStyleSheet(f"color: {MUTED}; padding: 6px 10px")
-        self.hint.setMinimumWidth(1)  # A long text must not make the window wider.
         self.done_button = QPushButton(icon("check"), self._text("arrange.done"))
         """Ends the arranging of the cards."""
+        self.done_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.done_button.clicked.connect(self.arranging_done)
+        self.done_button.setMinimumHeight(BUTTON_HEIGHT)
+        self.done_button.setProperty("primary", True)
+        self.done_button.setIcon(icon("check", DARK_TEXT))
         self.done_button.hide()
+        self._hint_bar = HintBar(self.done_button)
+        self._bars = QStackedWidget()
+        self._bars.addWidget(self.bar)
+        self._bars.addWidget(self._hint_bar)
+        self._bars.setFixedHeight(self.bar.height())
+        self.panel: WashPanel | None = None
+        """The open settings. They always belong to the selected moving head."""
+        self.detection_dot = QLabel("●")
         self.detection_status = QLabel()
-        """Whether the detection works. Not in the toolbar, which hides what does not fit."""
+        """Whether the detection works. The main window shows both at the top."""
+        self.detection_short = QLabel()
+        """In a narrow window, only the warning is shown."""
+        self.detection_short.setStyleSheet(f"color: {WARNING}; font-weight: bold")
         self.message = QLabel()
         """For the state of the detection."""
         self.message.setStyleSheet(f"color: {WARNING}; padding: 0 10px 6px 10px")
         self.message.setWordWrap(True)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        layout.addWidget(self.video, 1)
-        layout.addWidget(self.bar)
-        bottom = QHBoxLayout()
-        bottom.addWidget(self.hint, 1)
-        bottom.addWidget(self.done_button)
-        bottom.addWidget(self.detection_status)
-        layout.addLayout(bottom)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(8)
+        self._middle = QHBoxLayout()
+        self._middle.setSpacing(8)
+        self._middle.addWidget(self.video, 1)
+        cards = QWidget()
+        self._card_rows = QVBoxLayout(cards)
+        self._card_rows.setContentsMargins(0, 0, 0, 0)
+        self._card_rows.setSpacing(6)
+        self._card_rows.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self._card_list = scrolling(cards)
+        self._card_list.hide()
+        self._below = QVBoxLayout()
+        """For the settings, when there is no room beside the picture."""
+        layout.addLayout(self._middle, 1)
+        layout.addWidget(self._bars)
+        layout.addWidget(self._card_list, 1)
+        layout.addLayout(self._below)
+        self._layout = layout
+        self._size = Size.WIDE
+        self.setMinimumSize(MIN_WIDTH, MIN_HEIGHTS[Size.WIDE])
         layout.addWidget(self.message)
         for index in range(SHORTCUTS):
             shortcut = QShortcut(QKeySequence(Qt.Key.Key_1 + index), self)
             shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
             shortcut.activated.connect(lambda index=index: self._press_number(index))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self) -> None:
+        """Arrange everything for the size of the window."""
+        width, height = self.width(), self.height()
+        size = Size.NARROW if width < NARROW else Size.MEDIUM if width < WIDE else Size.WIDE
+        if size is not self._size:
+            self._size = size
+            # Explicit, because otherwise a wide layout would keep the window from getting narrow.
+            self.setMinimumSize(MIN_WIDTH, MIN_HEIGHTS[size])
+            if size is Size.NARROW and self.layer.is_arranging:
+                self.arranging_done.emit()
+            self.bar.set_rows({Size.WIDE: 1, Size.MEDIUM: 2, Size.NARROW: 3}[size])
+            self.layer.show_list(self._card_rows if size is Size.NARROW else None)
+            self._place_panel()
+        # Before there are moving heads, the picture with the guide gets all the room.
+        narrow = size is Size.NARROW and bool(self.layer.cards)
+        lowest = MIN_HEIGHTS[size] + (
+            GUIDE_HEIGHT - MIN_PICTURE if self.needs_setup and narrow else 0
+        )
+        self.setMinimumHeight(lowest)
+        panel = None if size is Size.WIDE else self.panel
+        shows_bars = True
+        if panel is not None:
+            bars = self.bar.height() + SPACE
+            wanted = panel.full_height
+            free = height - 3 * SPACE
+            shows_bars = size is Size.MEDIUM and free - bars - wanted >= COMFORTABLE_PICTURE
+            if size is Size.MEDIUM:
+                panel.setFixedHeight(min(wanted, free - MIN_PICTURE))
+        self._bars.setVisible(shows_bars)
+        self._card_list.setVisible(narrow and panel is None)
+        if narrow:
+            # The same height without a selection, so that the picture does not jump.
+            rest = height - self.bar.height() - MIN_LIST - 4 * SPACE
+            wanted = GUIDE_HEIGHT if self.needs_setup else min(round(width * 9 / 16), rest)
+            self.video.setFixedHeight(max(wanted, MIN_PICTURE))
+        else:
+            self.video.setMinimumHeight(MIN_PICTURE)
+            self.video.setMaximumHeight(MAX_WIDTH)
+        self._fit_bars()
+        self._layout.setStretchFactor(self._middle, 0 if narrow else 1)
+        self._layout.setStretchFactor(self._below, 1 if narrow and panel is not None else 0)
+
+    def _fit_bars(self) -> None:
+        """In a narrow window, a hint is only as high as its text: the cards get the room."""
+        height = self.bar.height()
+        if self._size is Size.NARROW and self._bars.currentWidget() is self._hint_bar:
+            margins = 2 * self._layout.contentsMargins().left()
+            height = self._hint_bar.heightForWidth(self.width() - margins)
+        self._bars.setFixedHeight(height)
+
+    def _place_panel(self) -> None:
+        if self.panel is None:
+            return
+        self._middle.removeWidget(self.panel)
+        self._below.removeWidget(self.panel)
+        wide = self._size is Size.WIDE
+        self.panel.setMinimumHeight(0)
+        self.panel.setMaximumHeight(MAX_WIDTH)
+        self.panel.set_columns(2 if self._size is Size.MEDIUM else 1, fixed=wide)
+        (self._middle if wide else self._below).addWidget(self.panel)
 
     def set_heads(self, heads: tuple[MovingHead, ...], profiles: Collection[str]) -> None:
         """Show these moving heads. The engine must already know them."""
@@ -366,34 +525,43 @@ class OperationView(QWidget):
                 card.engage_clicked.connect(partial(self._switch, name))
                 card.light_clicked.connect(partial(self._switch_light, name))
                 card.select_clicked.connect(partial(self._select, name))
-                card.settings_clicked.connect(partial(self.settings_wanted.emit, name))
+                card.settings_clicked.connect(partial(self.open_settings, name))
+        self._update_panel()
         self.refresh()
 
     def set_arranging(self, on: bool) -> None:
         self.layer.set_arranging(on)
+        if on:
+            self.close_settings()
         self.done_button.setVisible(on)
         self.refresh()
 
     def show_detection(self, rate: int, is_running: bool, is_slow: bool, hardware: str) -> None:
         if is_slow:
             text = self._text("detection.slow", rate=rate)
-            style = "background: #b02020; color: white; font-weight: bold; padding: 6px"
+            colour = WARNING
         elif is_running:
             text = self._text("detection.good")
-            style = f"color: {GOOD}; padding: 6px 10px"
+            colour = GOOD
         else:
             text = self._text("detection.none")
-            style = f"color: {MUTED}; padding: 6px 10px"
+            colour = DISABLED
         details = self._text("detection.rate", rate=rate)
         if hardware:
             details += f" ({hardware})"
         self.detection_status.setToolTip(details)
+        self.detection_dot.setToolTip(details)
+        self.detection_short.setText(self._text("detection.short", rate=rate) if is_slow else "")
         if text != self.detection_status.text():
             self.detection_status.setText(text)
-            self.detection_status.setStyleSheet(style)
+            weight = "bold" if is_slow else "normal"
+            shown = WARNING if is_slow else MUTED
+            self.detection_status.setStyleSheet(f"color: {shown}; font-weight: {weight}")
+            self.detection_dot.setStyleSheet(f"color: {colour}")
 
     def refresh(self) -> None:
         """Show the current state of the engine."""
+        self._fit()
         self.layer.arrange()
         targets: list[Target] = []
         shown: Shown | None = None
@@ -413,10 +581,11 @@ class OperationView(QWidget):
                     usable=not problem,
                     mode=self._modes.get(name, Mode.AUTOMATIC),
                     brightness=self._engine.settings(name).max_brightness,
+                    settings_open=self.panel is not None,
                 )
             if status.position is not None:
                 colour = self.layer.colours[name] if status.light else LIGHT_OFF
-                lamp = QPointF(card.lamp) if selected else None
+                lamp = QPointF(card.lamp) if selected and not self.layer.is_list else None
                 targets.append(Target(name, status.position, colour, status.person, lamp))
         self.bar.show_head(shown)
         self.video.show_targets(targets)
@@ -429,19 +598,87 @@ class OperationView(QWidget):
             shown.colour if shown is not None and can_choose else None,
             Mode.AUTOMATIC if shown is None else shown.mode,
         )
-        self.hint.setText(self._hint(shown))
+        self._show_hint(shown)
 
-    def _hint(self, shown: Shown | None) -> str:
+    def _show_hint(self, shown: Shown | None) -> None:
         if self.layer.is_arranging:
-            return self._text("main.hint_arrange")
-        if shown is None:
-            return self._text("main.hint_select") if self._heads else ""
-        if not shown.usable:
-            return ""
-        if not shown.engaged:
-            return self._text("main.hint_engage", name=shown.name)
-        key = "automatic" if shown.mode is Mode.AUTOMATIC else "position"
-        return self._text(f"main.hint_{key}", name=shown.name)
+            self._hint_bar.show_texts(self._text("bar.arranging"), self._text("main.hint_arrange"))
+        elif shown is None:
+            if self.needs_setup:
+                self._hint_bar.show_texts(self._text("bar.setup"), self._text("main.hint_setup"))
+            else:
+                self._hint_bar.show_texts(self._text("bar.none"), self._text("main.hint_select"))
+        elif not shown.usable:
+            self.bar.show_hint("")
+        elif not shown.engaged:
+            self.bar.show_hint(self._text("main.hint_engage"))
+        else:
+            key = "automatic" if shown.mode is Mode.AUTOMATIC else "position"
+            self.bar.show_hint(self._text(f"main.hint_{key}"))
+        self._bars.setCurrentWidget(
+            self._hint_bar if shown is None or self.layer.is_arranging else self.bar
+        )
+        self._fit_bars()
+
+    def _toggle_settings(self) -> None:
+        if self.panel is not None:
+            self.close_settings()
+        elif self._selected is not None:
+            self.open_settings(self._selected)
+
+    def open_settings(self, name: str) -> None:
+        """Does not cover the picture, so that the operation can go on."""
+        if self.layer.is_arranging:
+            return
+        self.close_settings()
+        panel = WashPanel(
+            self._translator,
+            name,
+            self.layer.colours[name],
+            self._engine.settings(name),
+            calculated=self._heads[name].is_timed,
+        )
+        panel.changed.connect(partial(self._change_settings, name))
+        panel.save_clicked.connect(partial(self.settings_saved.emit, name))
+        panel.close_clicked.connect(self.close_settings)
+        self.panel = panel
+        self._place_panel()
+        panel.show()
+        self._select(name)
+
+    def close_settings(self) -> None:
+        if self.panel is not None:
+            self._leave_panel()
+            self.panel.hide()
+            self._middle.removeWidget(self.panel)
+            self._below.removeWidget(self.panel)
+            self.panel.deleteLater()
+            self.panel = None
+            self.refresh()
+
+    def _update_panel(self) -> None:
+        """The moving heads or the selection may have changed."""
+        if self.panel is None:
+            return
+        name = self._selected
+        if name is None:
+            self.close_settings()
+            return
+        now = self._engine.settings(name)
+        shown = replace(self.panel.settings, max_brightness=now.max_brightness)
+        timed = self._heads[name].is_timed
+        if (self.panel.name, shown, self.panel.calculated) != (name, now, timed):
+            self.open_settings(name)
+
+    def _change_settings(self, name: str, settings: WashSettings) -> None:
+        # The brightness is in the bar.
+        brightness = self._engine.settings(name).max_brightness
+        self._engine.change_settings(name, replace(settings, max_brightness=brightness))
+
+    def _leave_panel(self) -> None:
+        """The number keys control the moving heads again, instead of writing into a field."""
+        if self.panel is not None and self.panel.isAncestorOf(self.focusWidget()):
+            self.setFocus()
 
     def _problem(self, name: str, calibration: str) -> str:
         if self._heads[name].profile not in self._profiles:
@@ -482,6 +719,8 @@ class OperationView(QWidget):
 
     def _select(self, name: str) -> None:
         self._selected = name
+        self._leave_panel()
+        self._update_panel()
         self.video.clear_note()  # It was about the moving head before.
         self.layer.cards[name].raise_()
         self.refresh()
@@ -496,10 +735,10 @@ class OperationView(QWidget):
         if name is not None:
             settings = replace(self._engine.settings(name), max_brightness=value)
             self._engine.change_settings(name, settings)
-            self.brightness_changed.emit(name, value)
             self.refresh()
 
     def _click(self, x: float, y: float) -> None:
+        self._leave_panel()
         other = None if self.layer.is_arranging else self.video.name_at(x, y)
         if other is not None:
             self._select(other)

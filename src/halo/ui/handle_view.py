@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPen, QPolygonF
 
-from halo.ui.theme import ACCENT, DARK_TEXT, TEXT, WINDOW
+from halo.ui.theme import ACCENT, DARK_TEXT, GOOD, TEXT, WINDOW
 from halo.ui.video_view import VideoView
 
 GRAB_DISTANCE = 18
@@ -64,13 +64,14 @@ class HandleView(VideoView):
 
     def paint_overlay(self, painter: QPainter) -> None:
         points = [self.to_widget(*place) for place in self._places]
+        colour = ACCENT if self._numbered else GOOD
         if self._open_line:
-            painter.setPen(QPen(QColor(ACCENT), 2))
+            painter.setPen(QPen(QColor(colour), 2))
             painter.drawPolyline(QPolygonF(points))
         for i, at in enumerate(points):
             is_selected = i == self._selected
-            painter.setPen(QPen(QColor(ACCENT), 2))
-            painter.setBrush(QColor(ACCENT if is_selected else WINDOW))
+            painter.setPen(QPen(QColor(colour), 2))
+            painter.setBrush(QColor(colour if is_selected else WINDOW))
             if self._numbered:
                 painter.drawEllipse(at, RADIUS, RADIUS)
                 painter.setPen(QColor(DARK_TEXT if is_selected else TEXT))

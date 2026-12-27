@@ -36,6 +36,8 @@ _SHAPES = {
     'M10 3.8a6.5 6.5 0 0 1 7.9 8.7M3 3l18 18"/>',
     "menu": '<path d="M4 6h16M4 12h16M4 18h16"/>',
     "moving": '<path d="M4 12h12M11 7l5 5-5 5M20 5v14"/>',
+    "next": '<path d="m9 5 7 7-7 7"/>',
+    "previous": '<path d="m15 5-7 7 7 7"/>',
     "person": '<circle cx="12" cy="6" r="3.2"/><path d="M5.5 21v-4a6.5 6.5 0 0 1 13 0v4"/>',
     "position": '<circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>',
     "released": '<circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/>',
@@ -51,13 +53,13 @@ _SHAPES = {
 
 
 @cache
-def icon(name: str, colour: str = TEXT) -> QIcon:
+def icon(name: str, colour: str = TEXT, checked: str = DARK_TEXT) -> QIcon:
     """The icon changes its colour itself on a checked or disabled button."""
     result = QIcon()
     for size in SIZES:
         for shown, mode, state in (
             (colour, QIcon.Mode.Normal, QIcon.State.Off),
-            (DARK_TEXT, QIcon.Mode.Normal, QIcon.State.On),
+            (checked, QIcon.Mode.Normal, QIcon.State.On),
             (DISABLED, QIcon.Mode.Disabled, QIcon.State.Off),
             (DISABLED, QIcon.Mode.Disabled, QIcon.State.On),
         ):

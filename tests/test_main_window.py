@@ -14,7 +14,7 @@ from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.interfaces import DetectorError, Frame, PersonDetector, VideoInput
 from halo.core.settings import AdvancedSettings, SourceKind, VideoSource, WashSettings
 from halo.ui import main_window
-from halo.ui.calibration_window import CalibrationWindow
+from halo.ui.calibration_view import CalibrationView
 from halo.ui.i18n import Translator
 from halo.ui.main_window import MainWindow
 
@@ -61,14 +61,14 @@ def choose(monkeypatch: pytest.MonkeyPatch, method: str, path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("language", "text"), [("en", "1. Choose the camera"), ("de", "1. Kamera auswählen")]
+    ("language", "text"), [("en", "Choose the camera"), ("de", "Kamera auswählen")]
 )
 def test_window_shows_texts_in_its_language(
     qapp: QApplication, tmp_path: Path, language: str, text: str
 ) -> None:
     window = MainWindow(Translator(language), ConfigStore(tmp_path))
     assert window.windowTitle() == "Halo Light"
-    assert window.guide.steps[0].text() == text
+    assert window.guide.steps[0].title.text() == text
     window.close()
 
 
@@ -81,7 +81,7 @@ def test_guide_leads_through_the_first_steps(
 
     def offered() -> list[bool]:
         window.refresh()
-        return [step.isEnabled() for step in window.guide.steps]
+        return [step.button.isVisible() for step in window.guide.steps]
 
     assert offered() == [True, False, False]
     camera = VideoSource(SourceKind.DEVICE, "7")
@@ -89,10 +89,14 @@ def test_guide_leads_through_the_first_steps(
     assert offered() == [False, True, False]
     window.change_config(Config(video=camera, heads=(MovingHead("A"),)))
     assert offered() == [False, False, True]
-    window.guide.steps[2].click()
-    calibration = window.findChild(CalibrationWindow)
-    assert isinstance(calibration, CalibrationWindow) and "A" in calibration.windowTitle()
-    calibration.close()
+    assert [step.result.text() for step in window.guide.steps[:2]] == [
+        "Camera on this computer",
+        "A",
+    ]
+    window.guide.steps[2].button.click()
+    calibration = window.findChild(CalibrationView)
+    assert isinstance(calibration, CalibrationView) and "A" in calibration.title.text()
+    calibration.finish()
     points = tuple(CalibrationPoint(x, y, x, y, 20) for x in (0, 1) for y in (0, 1))
     window.change_config(Config(video=camera, heads=(MovingHead("A", points=points),)))
     window.refresh()
@@ -114,7 +118,7 @@ def test_missing_camera_shows_a_message_with_its_address(make_window: MakeWindow
     assert window.video.message == ""
 
 
-def test_frozen_camera_is_shown_in_both_windows(
+def test_frozen_camera_is_shown_in_both_pictures(
     make_window: MakeWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     window = make_window()
@@ -128,7 +132,7 @@ def test_frozen_camera_is_shown_in_both_windows(
         QTest.qWait(10)
         time.sleep(0.005)
     assert calibration.view.message == window.video.message
-    calibration.close()
+    calibration.finish()
 
 
 def test_normal_start_shows_no_notice(make_window: MakeWindow) -> None:
@@ -192,7 +196,7 @@ def test_calibration_is_opened_for_a_device_and_stored(
     calibration = window.calibrate("B")
     changed = MovingHead("B", points=(CalibrationPoint(0.1, 0.2, 1, 2, 30),))
     calibration.changed.emit(changed)
-    calibration.close()
+    calibration.finish()
     assert make_window().config.heads == (MovingHead("A"), changed)
 
 

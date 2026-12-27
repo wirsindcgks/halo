@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QWidget
 
 from halo.core.area import MIN_CORNERS, Area
 from halo.core.interfaces import Frame
+from halo.ui.theme import PANEL_RADIUS, WINDOW
 
 
 class VideoView(QWidget):
@@ -29,6 +30,9 @@ class VideoView(QWidget):
         self.area: Area = ()
         self.area_edge: QColor | None = QColor(211, 211, 211)
         """Without a colour, the area is only shown by the darker picture around it."""
+        self.area_dashed = False
+        self.area_fill: QColor | None = None
+        self._is_dimmed = False
         self.setMinimumSize(320, 180)
 
     def show_frame(self, frame: Frame | None) -> None:
@@ -48,6 +52,12 @@ class VideoView(QWidget):
     def show_message(self, text: str) -> None:
         if text != self.message:
             self.message = text
+            self.update()
+
+    def show_dimmed(self, dimmed: bool) -> None:
+        """Something in front of the picture is more important now."""
+        if dimmed != self._is_dimmed:
+            self._is_dimmed = dimmed
             self.update()
 
     def show_area(self, area: Area) -> None:
@@ -82,8 +92,18 @@ class VideoView(QWidget):
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             self._paint_area(painter)
             self.paint_overlay(painter)
+            if self._is_dimmed:
+                painter.fillRect(self.rect(), QColor(0, 0, 0, 150))
         if self.message:
             self._paint_message(painter)
+        self._round_corners(painter)
+
+    def _round_corners(self, painter: QPainter) -> None:
+        corners = QPainterPath()
+        corners.addRect(QRectF(self.rect()))
+        corners.addRoundedRect(QRectF(self.rect()), PANEL_RADIUS, PANEL_RADIUS)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillPath(corners, QColor(WINDOW))
 
     def _paint_message(self, painter: QPainter) -> None:
         painter.setPen(Qt.GlobalColor.white)
@@ -109,8 +129,13 @@ class VideoView(QWidget):
         outside.addRect(self.picture_rect())
         outside.addPolygon(area)
         painter.fillPath(outside, QColor(0, 0, 0, 80))
+        if self.area_fill is not None:
+            inside = QPainterPath()
+            inside.addPolygon(area)
+            painter.fillPath(inside, self.area_fill)
         if self.area_edge is not None:
-            painter.setPen(QPen(self.area_edge, 2))
+            line = Qt.PenStyle.DashLine if self.area_dashed else Qt.PenStyle.SolidLine
+            painter.setPen(QPen(self.area_edge, 2, line))
             painter.drawPolyline(area)
 
     def paint_overlay(self, painter: QPainter) -> None:
@@ -120,11 +145,13 @@ class VideoView(QWidget):
         """Draw a text that can be read on every picture, beside the point: on its right, or on its
         left when there is no space."""
         box = painter.fontMetrics().size(0, text)
-        rect = QRectF(at.x() + gap, at.y() - gap, box.width() + 8, box.height() + 4)
+        rect = QRectF(at.x() + gap, at.y() - gap, box.width() + 14, box.height() + 6)
         if rect.right() > self.width():
             rect.moveRight(at.x() - gap)
         rect.moveBottom(min(rect.bottom(), self.height()))
-        painter.fillRect(rect, QColor(0, 0, 0, 170))
+        shape = QPainterPath()
+        shape.addRoundedRect(rect, 4, 4)
+        painter.fillPath(shape, QColor(0, 0, 0, 170))
         painter.setPen(Qt.GlobalColor.white)
         painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
 

@@ -9,13 +9,23 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePol
 from halo.core.engine import HeadStatus
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
-from halo.ui.theme import LIGHT_ON, MUTED, TEXT, WARNING
+from halo.ui.theme import BORDER, LIGHT_ON, MUTED, PANEL_RADIUS, TEXT, WARNING
+from halo.ui.widgets import MAX_WIDTH
 
 BUTTON_HEIGHT = 44
 """Large enough for a finger."""
 WIDTH = 248
 """The same in every state, so that no button moves."""
 HEIGHT = BUTTON_HEIGHT + 12
+
+
+def colour_bar(colour: str, height: int) -> QFrame:
+    """The straight mark in the colour of a moving head."""
+    bar = QFrame()
+    bar.setObjectName("mark")
+    bar.setFixedSize(4, height)
+    bar.setStyleSheet(f"background: {colour}; border: none")
+    return bar
 
 
 class ShortLabel(QLabel):
@@ -108,17 +118,28 @@ class HeadCard(QFrame):
         self.quick_button.setIconSize(QSize(20, 20))
         for button in (self.select_button, self.quick_button):
             button.setFixedHeight(BUTTON_HEIGHT)
+            # A click leaves no frame behind: only the colour shows what is selected.
+            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.select_button.clicked.connect(self.select_clicked)
         self.quick_button.clicked.connect(self._quick)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self.settings_clicked)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
-        layout.setSpacing(6)
+        layout.setContentsMargins(9, 5, 5, 5)
+        layout.setSpacing(4)
+        layout.addWidget(colour_bar(colour, 32))
         layout.addWidget(self.select_button, 1)
         layout.addWidget(self.quick_button)
         self.setFixedSize(WIDTH, HEIGHT)
+
+    def set_wide(self, wide: bool) -> None:
+        """In the list below the picture, a card is as wide as the window."""
+        self.setMinimumWidth(WIDTH)
+        self.setMaximumWidth(MAX_WIDTH if wide else WIDTH)
+        self.resize(WIDTH, HEIGHT)
+        # No picture is behind the list, and the mouse wheel must reach it to scroll.
+        self.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation, not wide)
 
     @property
     def lamp(self) -> QPoint:
@@ -196,11 +217,11 @@ class HeadCard(QFrame):
 def _style(colour: str) -> str:
     return f"""
 #card {{
-    background: rgba(21, 23, 28, 225); border: 1px solid transparent;
-    border-left: 5px solid {colour};
+    background: rgba(31, 34, 39, 242); border: 1px solid {BORDER};
+    border-radius: {PANEL_RADIUS}px;
 }}
-#card[selected="true"] {{ background: rgba(58, 63, 75, 240); border-color: {colour}; }}
-#card[arranging="true"] {{ border: 2px dashed white; border-left: 5px solid {colour}; }}
+#card[selected="true"] {{ background: rgba(40, 44, 51, 250); border-color: {colour}; }}
+#card[arranging="true"] {{ border: 1px dashed {TEXT}; }}
 #card QPushButton {{ font-size: 14px; padding: 4px 8px; }}
 #card #select {{ background: transparent; border: 1px solid transparent; }}
 #card #select:focus {{ border-color: {MUTED}; }}

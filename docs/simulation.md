@@ -81,4 +81,4 @@ laptop without one:
 | 640 | 10 | 33 |
 
 So [install OpenVINO](installation.md#faster-person-detection) first. If that is not enough, choose a lower
-resolution in "Advanced settings", which loses more persons.
+resolution under **Camera**, which loses more persons.

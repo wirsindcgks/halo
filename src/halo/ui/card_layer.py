@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from functools import partial
 
 from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Signal
+from PySide6.QtWidgets import QVBoxLayout
 
 from halo.core.devices import MovingHead
 from halo.ui.head_card import HEIGHT, WIDTH, HeadCard
@@ -46,12 +47,33 @@ class CardLayer(QObject):
         self._places: list[tuple[float, float] | None] = []
         self._known: list[str] = []
         self._arranging = False
+        self._list: QVBoxLayout | None = None
         self.cards: dict[str, HeadCard] = {}
         self.colours: dict[str, str] = {}
 
     @property
     def is_arranging(self) -> bool:
         return self._arranging
+
+    @property
+    def is_list(self) -> bool:
+        return self._list is not None
+
+    def show_list(self, layout: QVBoxLayout | None) -> None:
+        """Put the cards into this list, because the picture is too small for them, or back to the
+        picture."""
+        if layout is not self._list:
+            self._list = layout
+            for card in self.cards.values():
+                self._add(card)
+
+    def _add(self, card: HeadCard) -> None:
+        card.set_wide(self._list is not None)
+        if self._list is None:
+            card.setParent(self._view)
+        else:
+            self._list.addWidget(card)
+        card.show()
 
     def set_arranging(self, on: bool) -> None:
         self._arranging = on
@@ -73,16 +95,17 @@ class CardLayer(QObject):
         for index, name in enumerate(known):
             self.colours[name] = HEAD_COLOURS[index % len(HEAD_COLOURS)]
             card = HeadCard(self._translator, name, self.colours[name])
-            card.setParent(self._view)
             card.set_arranging(self._arranging)
             card.dragged.connect(partial(self._drag, card))
             card.dropped.connect(lambda name=name: self._report(name))
             self.cards[name] = card
-            card.show()
+            self._add(card)
         return True
 
     def arrange(self) -> None:
         """Put all cards to their places. The picture may have changed."""
+        if self.is_list:
+            return
         rect = self._picture()
         columns = max((self._view.width() - GAP) // (WIDTH + GAP), 1)
         for index, card in enumerate(self.cards.values()):
@@ -138,8 +161,8 @@ class CardLayer(QObject):
 
     def _put(self, card: HeadCard, at: QPoint) -> None:
         """Every card stays completely visible, also in a smaller window."""
-        x = max(min(at.x(), self._view.width() - card.width()), 0)
-        y = max(min(at.y(), self._view.height() - card.height()), 0)
+        x = max(min(at.x(), self._view.width() - card.width() - GAP), GAP)
+        y = max(min(at.y(), self._view.height() - card.height() - GAP), GAP)
         if card.pos() != QPoint(x, y):
             card.move(x, y)
 
