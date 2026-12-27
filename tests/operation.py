@@ -14,6 +14,7 @@ from halo.config.store import ConfigStore
 from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.interfaces import DetectorError, Frame, PersonDetector
 from halo.core.settings import AdvancedSettings, WashSettings
+from halo.ui.head_bar import HeadBar
 from halo.ui.head_card import HeadCard
 from halo.ui.i18n import Translator
 from halo.ui.main_window import MainWindow
@@ -50,6 +51,10 @@ class Operator:
     def card(self, name: str) -> HeadCard:
         self.refresh()
         return self.window.cards.cards[name]
+
+    def bar(self) -> HeadBar:
+        self.refresh()
+        return self.window.bar
 
     def click(self, x: float, y: float) -> None:
         self.refresh()

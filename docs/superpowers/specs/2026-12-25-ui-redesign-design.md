@@ -1,5 +1,7 @@
 # Redesign of the user interface (#63)
 
+Partly replaced by the [bar for the selected moving head](2026-12-27-control-bar-design.md) (#74).
+
 ## Why
 
 The operator sits at the lighting desk in a dark hall and operates Halo on the side, possibly by touch. The
