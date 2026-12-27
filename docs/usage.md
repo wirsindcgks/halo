@@ -73,7 +73,9 @@ person whom a click would choose is highlighted. A click on the name of another 
 selects it. When a click cannot be used, a note beside it says why, for example outside the allowed area.
 
 To place the cards, for example where the moving heads hang, choose **Arrange** in the menu at the top left,
-drag them, and click **Done** below the picture. Halo stores their places. People behind a card cannot be
+drag them, and click **Done** below the picture. Near a line of the grid, a card snaps to it, also at the
+height of another card and opposite it: a blue line then shows that the two are symmetric. Halo stores the
+places. People behind a card cannot be
 clicked, so keep the cards away from the stage. While you arrange, clicks in the picture choose no target.
 
 At the bottom right, Halo says whether the detection is good or too slow. Point at it to see the detections

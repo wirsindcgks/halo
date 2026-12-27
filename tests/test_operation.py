@@ -5,12 +5,14 @@ from pathlib import Path
 
 import pytest
 from operation import AREA, POINTS, A, B, Make, Operator
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from halo.config.store import ConfigStore
 from halo.core.devices import MovingHead
+from halo.ui.card_layer import MAGNET, Grid
 from halo.ui.theme import LIGHT_OFF
 
 
@@ -208,8 +210,68 @@ def drag(operator: Operator, name: str, by: QPoint) -> None:
     card = operator.card(name)
     start = QPoint(20, 20)
     QTest.mousePress(card, Qt.MouseButton.LeftButton, pos=start)
-    QTest.mouseMove(card, start + by)
+    move(operator, name, by)
     QTest.mouseRelease(card, Qt.MouseButton.LeftButton, pos=start)
+
+
+def move(operator: Operator, name: str, by: QPoint) -> None:
+    """Move the mouse with the pressed button. `QTest.mouseMove` would leave out the button."""
+    card = operator.window.cards.cards[name]
+    at, button = QPointF(QPoint(20, 20) + by), Qt.MouseButton.LeftButton
+    keys = Qt.KeyboardModifier.NoModifier
+    event = QMouseEvent(QEvent.Type.MouseMove, at, card.mapToGlobal(at), button, button, keys)
+    QApplication.sendEvent(card, event)
+    operator.refresh()
+
+
+def middle(operator: Operator, name: str) -> QPointF:
+    """The middle of the card, in the widget of the picture."""
+    card = operator.card(name)
+    return QPointF(card.pos()) + QPointF(card.width() / 2, card.height() / 2)
+
+
+def grid_of(operator: Operator) -> Grid:
+    operator.refresh()
+    grid = operator.window.video.grid
+    assert grid is not None
+    return grid
+
+
+def test_card_snaps_to_the_grid_only_near_a_line(make: Make) -> None:
+    operator = make(B)
+    assert operator.window.video.grid is None
+    operator.window.arrange_action.trigger()
+    grid = grid_of(operator)
+    assert any(line == pytest.approx(grid.middle) for line in grid.columns)
+    column, row = grid.columns[10], grid.rows[8]
+    way = QPointF(column, row) - middle(operator, "B")
+    drag(operator, "B", (way + QPointF(MAGNET - 2, 2 - MAGNET)).toPoint())
+    snapped = middle(operator, "B")
+    assert abs(snapped.x() - column) <= 1 and abs(snapped.y() - row) <= 1
+    between = (grid.columns[1] - grid.columns[0]) / 2
+    drag(operator, "B", QPoint(round(between), 0))
+    assert middle(operator, "B").x() - snapped.x() == pytest.approx(between, abs=1)
+    operator.window.arrange_action.trigger()
+    operator.refresh()
+    assert operator.window.video.grid is None
+
+
+def test_card_snaps_to_the_place_opposite_another_one(make: Make) -> None:
+    operator = make(replace(A, card=(0.083, 0.111)), B)  # Not on the grid.
+    operator.window.arrange_action.trigger()
+    a, centre = middle(operator, "A"), grid_of(operator).middle
+    way = QPointF(2 * centre - a.x(), a.y()) - middle(operator, "B")
+    card = operator.card("B")
+    QTest.mousePress(card, Qt.MouseButton.LeftButton, pos=QPoint(20, 20))
+    move(operator, "B", (way + QPointF(7, -6)).toPoint())
+    assert grid_of(operator).pair is not None
+    QTest.mouseRelease(card, Qt.MouseButton.LeftButton)
+    assert grid_of(operator).pair is None
+    for size in ((1000, 700), (1600, 900), (800, 800)):  # Also symmetric in other windows.
+        operator.window.resize(*size)
+        a, b = middle(operator, "A"), middle(operator, "B")
+        assert a.x() + b.x() == pytest.approx(2 * grid_of(operator).middle, abs=3)
+        assert a.y() == pytest.approx(b.y(), abs=2)
 
 
 def test_cards_are_only_moved_while_they_are_arranged(make: Make, tmp_path: Path) -> None:
@@ -220,7 +282,7 @@ def test_cards_are_only_moved_while_they_are_arranged(make: Make, tmp_path: Path
     operator.window.arrange_action.trigger()
     drag(operator, "B", QPoint(100, 200))
     after = operator.card("B").pos()
-    assert (after - before - QPoint(100, 200)).manhattanLength() <= 2
+    assert (after - before - QPoint(100, 200)).manhattanLength() <= 2 * MAGNET
     store = ConfigStore(tmp_path)
     store.open_last()
     assert store.config.heads[0].card is None

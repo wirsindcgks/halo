@@ -26,12 +26,12 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWi
 from halo.core.devices import MovingHead
 from halo.core.engine import Engine
 from halo.core.interfaces import Person
-from halo.ui.card_layer import CardLayer
+from halo.ui.card_layer import CardLayer, Grid
 from halo.ui.head_bar import SHORTCUTS, HeadBar, Mode, Shown
 from halo.ui.head_card import describe
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
-from halo.ui.theme import DARK_TEXT, GOOD, LIGHT_OFF, MUTED, WARNING
+from halo.ui.theme import ACCENT, DARK_TEXT, GOOD, LIGHT_OFF, MUTED, WARNING
 from halo.ui.video_view import VideoView
 
 LAMP_WIDTH = 4
@@ -62,6 +62,8 @@ class OperationVideo(VideoView):
         self.persons: list[Person] = []
         self.note: tuple[tuple[float, float], str] | None = None
         """Where the last click was, and why it did nothing."""
+        self.grid: Grid | None = None
+        """Shown while the cards are arranged."""
         self._note_timer = QTimer(self)
         self._note_timer.setSingleShot(True)
         self._note_timer.setInterval(NOTE_MS)
@@ -171,7 +173,28 @@ class OperationVideo(VideoView):
             self._show_cursor()  # A name can move away from under the mouse.
             self.update()
 
+    def show_grid(self, grid: Grid | None) -> None:
+        if grid != self.grid:
+            self.grid = grid
+            self.update()
+
+    def _paint_grid(self, painter: QPainter, grid: Grid) -> None:
+        """Faint, so that the picture stays easy to see behind it."""
+        width, height = self.width(), self.height()
+        painter.setPen(QPen(QColor(255, 255, 255, 16), 1))
+        for x in grid.columns:
+            painter.drawLine(QPointF(x, 0), QPointF(x, height))
+        for y in grid.rows:
+            painter.drawLine(QPointF(0, y), QPointF(width, y))
+        painter.setPen(QPen(QColor(255, 255, 255, 50), 1))
+        painter.drawLine(QPointF(grid.middle, 0), QPointF(grid.middle, height))
+        if grid.pair is not None:
+            painter.setPen(QPen(_transparent(ACCENT, 170), 1))
+            painter.drawLine(*grid.pair)
+
     def paint_overlay(self, painter: QPainter) -> None:
+        if self.grid is not None:
+            self._paint_grid(painter, self.grid)
         radius = max(self.picture_rect().width() * 0.022, 10.0)
         for target in self.targets:
             if target.lamp is not None:
@@ -397,6 +420,7 @@ class OperationView(QWidget):
                 targets.append(Target(name, status.position, colour, status.person, lamp))
         self.bar.show_head(shown)
         self.video.show_targets(targets)
+        self.video.show_grid(self.layer.grid)
         selected_head = self._heads.get(self._selected or "")
         self.video.show_area(() if selected_head is None else selected_head.area)
         can_choose = shown is not None and shown.engaged and not self.layer.is_arranging

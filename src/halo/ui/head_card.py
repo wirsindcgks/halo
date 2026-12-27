@@ -204,5 +204,6 @@ def _style(colour: str) -> str:
 #card QPushButton {{ font-size: 14px; padding: 4px 8px; }}
 #card #select {{ background: transparent; border: 1px solid transparent; }}
 #card #select:focus {{ border-color: {MUTED}; }}
+#card[arranging="true"] #select {{ border-color: transparent; }}
 #name {{ font-size: 15px; font-weight: bold; color: {TEXT}; }}
 """
