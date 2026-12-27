@@ -327,3 +327,92 @@ def test_only_the_selected_moving_head_has_a_cone(make: Make) -> None:
     for name in ("A", "B"):
         at_position(operator, name)
     assert [t.name for t in operator.window.video.targets if t.lamp is not None] == ["B"]
+
+
+def note(operator: Operator) -> str:
+    shown = operator.window.video.note
+    return "" if shown is None else shown[1]
+
+
+def test_click_that_cannot_be_used_says_why(make: Make) -> None:
+    operator = make(A)
+    operator.click(0.5, 0.5)
+    assert "Take control" in note(operator)
+    take_over(operator, "A")
+    assert note(operator) == ""
+    operator.click(0.1, 0.1)
+    assert "Outside" in note(operator)
+    operator.click(0.5, 0.5)
+    assert note(operator) == ""
+    operator.window.arrange_action.trigger()
+    operator.click(0.4, 0.5)
+    assert "Done" in note(operator)
+
+
+def test_click_for_a_moving_head_that_cannot_be_used_says_why(make: Make) -> None:
+    operator = make(replace(A, points=()))
+    operator.card("A").select_button.click()
+    operator.click(0.5, 0.5)
+    assert note(operator) == "Not calibrated"
+
+
+def test_note_disappears_by_itself(make: Make) -> None:
+    operator = make(A)
+    operator.click(0.5, 0.5)
+    assert note(operator)
+    operator.wait_for(lambda: not note(operator))
+
+
+def tag(operator: Operator, name: str) -> tuple[float, float]:
+    """The middle of the name tag in the picture."""
+    operator.refresh()
+    operator.window.video.grab()
+    tags = operator.window.video._tags  # pyright: ignore[reportPrivateUsage]
+    [rect] = [rect for rect, owner in tags if owner == name]
+    return operator.window.video.to_picture(rect.center())
+
+
+def test_click_on_a_name_in_the_picture_selects_the_moving_head(make: Make) -> None:
+    operator = make(A, B)
+    at_position(operator, "A", 0.4)
+    at_position(operator, "B", 0.7)
+    before = operator.window.engine.status("B").position
+    x, y = tag(operator, "A")
+    operator.click(x, y)
+    assert operator.bar().name_label.text() == "A"
+    assert operator.window.engine.status("B").position == before
+    # The name of the selected one is no button, so that its position can be corrected.
+    operator.click(x, y)
+    assert operator.window.engine.status("A").position == pytest.approx((x, y), abs=0.01)
+
+
+def test_names_select_nothing_while_the_cards_are_arranged(make: Make) -> None:
+    operator = make(A, B)
+    at_position(operator, "A", 0.4)
+    at_position(operator, "B", 0.7)
+    x, y = tag(operator, "A")
+    operator.window.arrange_action.trigger()
+    operator.click(x, y)
+    assert operator.bar().name_label.text() == "B"
+
+
+def test_pointer_shows_what_a_click_does(make: Make) -> None:
+    operator = make(A, B)
+    video = operator.window.video
+    # Without a camera, it would take the picture away while the mouse moves.
+    operator.window._timer.stop()  # pyright: ignore[reportPrivateUsage]
+
+    # All places are beside the guide, which covers the middle of the picture.
+    def shape(x: float, y: float) -> Qt.CursorShape:
+        operator.point_at(x, y)
+        return video.cursor().shape()
+
+    assert shape(0.75, 0.7) == Qt.CursorShape.ArrowCursor
+    at_position(operator, "A", 0.25)
+    at_position(operator, "B", 0.75)
+    assert shape(0.75, 0.7) == Qt.CursorShape.BitmapCursor
+    assert operator.card("A").cursor().shape() == Qt.CursorShape.ArrowCursor
+    assert shape(*tag(operator, "A")) == Qt.CursorShape.PointingHandCursor
+    assert shape(*tag(operator, "B")) == Qt.CursorShape.BitmapCursor
+    operator.window.release_all_button.click()
+    assert shape(0.75, 0.7) == Qt.CursorShape.ArrowCursor

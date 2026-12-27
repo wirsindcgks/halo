@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 import pytest
 from fakes import FakePersonDetector
-from operation import A, Make, Operator
+from operation import A, B, Make, Operator
 from PySide6.QtTest import QTest
 
 from halo.core.interfaces import Detection
@@ -108,6 +108,52 @@ def test_click_beside_the_persons_lights_the_position(make: Make, video: VideoSo
     operator.click(0.5, 0.5)
     status = operator.window.engine.status("A")
     assert status.person is None and status.position == pytest.approx((0.5, 0.5), abs=0.01)
+
+
+def test_person_is_highlighted_before_the_click(make: Make, video: VideoSource) -> None:
+    operator = make(A)
+    operator.detector = FakePersonDetector([LEFT, RIGHT])
+    play(operator, video)
+    view = operator.window.video
+    operator.wait_for(lambda: len(view.persons) == 2)
+
+    def hovered(x: float) -> Detection | None:
+        operator.point_at(x, 0.5)
+        return None if view.hovered is None else view.hovered.box
+
+    assert hovered(0.3) is None  # Halo does not control the moving head yet.
+    operator.card("A").quick_button.click()
+    assert hovered(0.31) == LEFT
+    assert hovered(0.7) == RIGHT
+    assert hovered(0.5) is None
+    operator.bar().position_button.click()
+    assert hovered(0.3) is None
+
+
+def test_person_behind_a_name_is_followed(make: Make, video: VideoSource) -> None:
+    operator = make(A, B)
+    operator.detector = FakePersonDetector([LEFT])
+    play(operator, video)
+    view = operator.window.video
+    operator.wait_for(lambda: len(view.persons) == 1)
+    operator.card("A").quick_button.click()
+    operator.bar().position_button.click()
+    operator.click(0.3, 0.6)  # The name of A covers a part of the person.
+    operator.card("B").quick_button.click()
+    view.grab()
+    [name] = [rect for rect, name in view._tags if name == "A"]  # pyright: ignore[reportPrivateUsage]
+    operator.click(*view.to_picture(name.center()))
+    assert operator.window.engine.status("B").person is not None
+
+
+def test_person_outside_the_area_cannot_be_followed(make: Make, video: VideoSource) -> None:
+    operator = make(replace(A, area=((0.5, 0.2), (0.8, 0.2), (0.8, 0.8), (0.5, 0.8))))
+    operator.detector = FakePersonDetector([LEFT])
+    play(operator, video)
+    operator.wait_for(lambda: len(operator.window.video.persons) == 1)
+    follow(operator, "A", LEFT)
+    note = operator.window.video.note
+    assert note is not None and "cannot be followed" in note[1]
 
 
 def test_position_is_lit_on_a_person_until_the_release(make: Make, video: VideoSource) -> None:

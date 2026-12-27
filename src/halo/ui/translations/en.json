@@ -186,5 +186,9 @@
   "menu.release_all_tip": "All washes fade out, and the lighting software controls the moving heads again.",
   "arrange.done": "Done",
   "detection.good": "✓ Detection good",
-  "detection.none": "No detection"
+  "detection.none": "No detection",
+  "click.not_engaged": "Take control of a moving head first",
+  "click.outside": "Outside the allowed area",
+  "click.person_not_possible": "This person cannot be followed here",
+  "click.arranging": "Click \"Done\" first"
 }
