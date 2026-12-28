@@ -1,8 +1,10 @@
 """The icons: simple line drawings in a field of 24 x 24."""
 
+import sys
 from functools import cache
+from pathlib import Path
 
-from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtCore import QByteArray, QRectF, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
@@ -10,6 +12,13 @@ from halo.ui.theme import DARK_TEXT, DISABLED, TEXT
 
 SIZES = (20, 30, 40, 60)
 """In pixels, for screens with different scaling."""
+
+APP_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256, 512)
+LARGEST_SMALL = 48
+"""Up to this size, the icon of the program has fewer details and thicker lines."""
+_IMAGES = Path(__file__).parent / "images"
+_TILE = QRectF(100, 100, 824, 824)
+"""The icon of the program without the margin that only macOS expects."""
 
 _BULB = '<path d="M9 18h6M10 21h4M8.5 15a6.5 6.5 0 1 1 7 0c-.7.5-1 1.2-1 2h-5c0-.8-.3-1.5-1-2z"/>'
 _SHAPES = {
@@ -79,3 +88,20 @@ def _draw(name: str, colour: str, size: int) -> QPixmap:
     QSvgRenderer(QByteArray(svg.encode())).render(painter)
     painter.end()
     return pixmap
+
+
+def app_icon() -> QIcon:
+    """The icon of the program: a moving head with its cone of light."""
+    result = QIcon()
+    for size in APP_SIZES:
+        name = "app_small.svg" if size <= LARGEST_SMALL else "app.svg"
+        renderer = QSvgRenderer(str(_IMAGES / name))
+        if sys.platform != "darwin":
+            renderer.setViewBox(_TILE)
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        renderer.render(painter)
+        painter.end()
+        result.addPixmap(pixmap)
+    return result

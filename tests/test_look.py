@@ -39,3 +39,11 @@ def test_every_icon_is_drawn(qapp: QApplication, name: str) -> None:
         for y in range(image.height())
     )
     assert drawn > 15
+
+
+@pytest.mark.parametrize("size", icons.APP_SIZES)
+def test_icon_of_the_program_is_drawn_in_every_size(qapp: QApplication, size: int) -> None:
+    image = icons.app_icon().pixmap(QSize(size, size), 1.0).toImage()
+    assert image.width() == size
+    assert image.pixelColor(0, 0).alpha() == 0  # The corners are round.
+    assert image.pixelColor(size // 2, size // 2).alpha() == 255
