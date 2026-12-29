@@ -3,13 +3,16 @@ import pytest
 from fakes import FakeLightOutput
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QDoubleSpinBox
 
 from halo.core.area import Area
+from halo.core.calibration import Interpolator
 from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.interfaces import Frame, LightValues
-from halo.ui.calibration_view import CalibrationView
+from halo.ui import calibration_view
+from halo.ui.calibration_view import SAVE_MS, CalibrationView
 from halo.ui.i18n import Translator
+from halo.ui.widgets import DRAG_DISTANCE
 
 POINT = CalibrationPoint(0.25, 0.5, 10, 20, 30)
 HEAD = MovingHead("A", points=(POINT,))
@@ -45,13 +48,31 @@ def setup(qapp: QApplication) -> Setup:
     return Setup()
 
 
-def test_click_sets_a_point_with_the_current_values(setup: Setup) -> None:
+def test_first_points_start_with_the_current_values(setup: Setup) -> None:
     setup.window.pan.setValue(42.5)
     setup.click(0.75, 0.25)
     assert setup.points[0] == POINT
     new = setup.points[1]
     assert (new.x, new.y) == pytest.approx((0.75, 0.25), abs=0.01)
     assert new.pan == 42.5
+
+
+def test_new_point_starts_with_the_interpolated_values(qapp: QApplication) -> None:
+    corners = ((0.1, 0.1, -20, 40), (0.9, 0.1, 20, 40), (0.9, 0.9, 30, 20), (0.1, 0.9, -30, 20))
+    points = tuple(CalibrationPoint(x, y, pan, tilt, 20) for x, y, pan, tilt in corners)
+    head = MovingHead("A", points=points)
+    setup = Setup(head)
+    setup.click(0.1, 0.1)
+    setup.click(0.6, 0.4)
+    assert setup.points[:4] == points
+    new = setup.points[4]
+    expected = Interpolator(points, head)(new.x, new.y)
+    assert (new.pan, new.tilt, new.zoom) == pytest.approx(expected, abs=0.051)
+    # The wash goes there at once.
+    assert setup.output.sent[-1] == ("A", LightValues(new.pan, new.tilt, new.zoom, 1))
+    setup.window.tilt.setValue(5)
+    setup.window.finish()
+    assert (setup.points[4].pan, setup.points[4].tilt) == (new.pan, 5)
 
 
 def test_click_on_a_point_selects_it_and_shows_its_values(setup: Setup) -> None:
@@ -61,12 +82,61 @@ def test_click_on_a_point_selects_it_and_shows_its_values(setup: Setup) -> None:
     assert values == (10, 20, 30)
 
 
-def test_values_are_taken_over_with_a_click(setup: Setup) -> None:
+def test_selected_point_takes_over_the_values_by_itself(setup: Setup) -> None:
     setup.click(0.25, 0.5)
     setup.window.tilt.setValue(-15)
-    assert setup.changes == []
-    setup.window.take_button.click()
+    setup.window.tilt.setValue(-16)
+    assert setup.changes == []  # Not every step of a slider is saved.
+    QTest.qWait(SAVE_MS + 200)
+    assert len(setup.changes) == 1
+    assert setup.points == (CalibrationPoint(0.25, 0.5, 10, -16, 30),)
+
+
+def test_values_are_saved_at_the_latest_when_the_calibration_ends(setup: Setup) -> None:
+    setup.click(0.25, 0.5)
+    setup.window.tilt.setValue(-15)
+    setup.window.finish()
     assert setup.points == (CalibrationPoint(0.25, 0.5, 10, -15, 30),)
+
+
+def test_selecting_another_point_changes_none(qapp: QApplication) -> None:
+    other = CalibrationPoint(0.75, 0.5, -40, -5, 15)
+    setup = Setup(MovingHead("A", points=(POINT, other)))
+    setup.click(0.25, 0.5)
+    setup.window.tilt.setValue(-15)
+    setup.click(0.75, 0.5)
+    setup.window.finish()
+    assert setup.points == (CalibrationPoint(0.25, 0.5, 10, -15, 30), other)
+
+
+def test_moving_the_wash_changes_no_point_without_a_selected_one(setup: Setup) -> None:
+    setup.window.pan.setValue(5)
+    setup.window.edit_area.click()
+    setup.click(0.1, 0.1)  # The selected corner is no point.
+    setup.window.pan.setValue(6)
+    setup.window.finish()
+    assert setup.changes == []
+
+
+def test_shows_for_a_moment_that_the_values_are_saved(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(calibration_view, "SAVE_MS", 20)
+    monkeypatch.setattr(calibration_view, "SAVED_MS", 300)
+    setup.window.changed.connect(setup.window.show_saved)  # Like the main window.
+    setup.click(0.25, 0.5)
+    setup.window.pan.setValue(12)
+    assert setup.window.saved.text() == ""
+    QTest.qWait(120)
+    assert setup.window.saved.text() == "Saved"
+    QTest.qWait(500)
+    assert setup.window.saved.text() == ""
+
+
+def test_setting_a_point_needs_no_confirmation(setup: Setup) -> None:
+    setup.window.changed.connect(setup.window.show_saved)
+    setup.click(0.75, 0.25)
+    assert setup.window.saved.text() == ""
 
 
 def test_point_can_be_moved(setup: Setup) -> None:
@@ -90,7 +160,7 @@ def test_point_can_be_deleted(setup: Setup) -> None:
     setup.click(0.25, 0.5)
     setup.window.delete_button.click()
     assert setup.points == ()
-    assert not setup.window.take_button.isEnabled()
+    assert not setup.window.delete_button.isEnabled()
 
 
 def test_arrow_keys_move_the_wash(setup: Setup) -> None:
@@ -103,29 +173,47 @@ def test_arrow_keys_move_the_wash(setup: Setup) -> None:
     assert (window.pan.value(), window.tilt.value()) == pytest.approx((1.0, 0.9))
 
 
-def test_nothing_is_sent_until_the_operator_switches_the_wash_on(setup: Setup) -> None:
-    setup.window.pan.setValue(5)
-    setup.click(0.25, 0.5)
-    setup.window.finish()
-    assert setup.output.sent == []
-    assert setup.output.released == []
+def test_wash_is_on_when_the_calibration_opens(setup: Setup) -> None:
+    assert setup.output.sent[0] == ("A", LightValues(0, 0, setup.window.zoom.value(), 1))
 
 
 def test_values_are_sent_live_while_they_change(setup: Setup) -> None:
-    setup.window.drive.setChecked(True)
     setup.window.pan.setValue(7)
     assert setup.output.sent[-1] == ("A", LightValues(7, 0, setup.window.zoom.value(), 1))
 
 
-@pytest.mark.parametrize("by_closing", [True, False])
-def test_wash_goes_dark_and_is_released_at_the_end(setup: Setup, by_closing: bool) -> None:
-    setup.window.drive.setChecked(True)
-    if by_closing:
-        setup.window.finish()
-    else:
-        setup.window.drive.setChecked(False)
+def test_wash_goes_dark_and_is_released_at_the_end(setup: Setup) -> None:
+    setup.window.finish()
     assert setup.output.sent[-1][1].dimmer == 0
     assert setup.output.released == ["A"]
+
+
+def drag(setup: Setup, box: QDoubleSpinBox, distance: int) -> None:
+    field = box.lineEdit()
+    start = field.rect().center()
+    QTest.mousePress(field, Qt.MouseButton.LeftButton, pos=start)
+    for x in range(0, distance, 1 if distance > 0 else -1):
+        QTest.mouseMove(field, start + QPoint(x, 0))
+    QTest.mouseMove(field, start + QPoint(distance, 0))
+    QTest.mouseRelease(field, Qt.MouseButton.LeftButton, pos=start + QPoint(distance, 0))
+
+
+@pytest.mark.parametrize("direction", [1, -1])
+def test_dragging_in_a_number_changes_it_in_small_steps(setup: Setup, direction: int) -> None:
+    pan = setup.window.pan
+    drag(setup, pan, direction * (QApplication.startDragDistance() + 10 * DRAG_DISTANCE))
+    assert pan.value() == pytest.approx(direction * 1.0)
+    assert setup.output.sent[-1][1].pan == pan.value()
+    # The arrow keys move the wash again, and not the cursor in the number.
+    assert not pan.hasFocus()
+
+
+def test_click_in_a_number_is_for_typing(setup: Setup) -> None:
+    drag(setup, setup.window.pan, 2)
+    assert setup.window.pan.value() == 0
+    setup.window.pan.selectAll()
+    QTest.keyClicks(setup.window.pan, "12")
+    assert setup.window.pan.value() == 12
 
 
 def test_warns_when_the_pan_values_are_far_apart(qapp: QApplication) -> None:
