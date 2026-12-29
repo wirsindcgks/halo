@@ -226,14 +226,14 @@ def test_rate_is_shown_with_a_warning_when_it_is_too_low(
     QTest.qWait(1200)
     operator.window.refresh()
     assert status.isVisible()
-    assert "fps" in status.toolTip()
-    assert ("slow" in status.text() and "fps" in status.text()) is warned
+    assert "FPS" in status.toolTip()
+    assert ("FPS too low" in status.text()) is warned
     assert ("good" in status.text()) is not warned
     operator.window.resize(640, 480)  # A small window shows only the warning.
     short = operator.window._operation.detection_short  # pyright: ignore[reportPrivateUsage]
     operator.wait_for(lambda: short.isVisible())
     assert not status.isVisible()
-    assert ("fps" in short.text()) is warned
+    assert ("FPS" in short.text()) is warned
 
 
 def test_missing_detection_is_shown_without_a_camera(make: Make) -> None:
@@ -241,7 +241,7 @@ def test_missing_detection_is_shown_without_a_camera(make: Make) -> None:
     operator.window.resize(WITH_TEXTS, 700)
     operator.refresh()
     assert operator.window.detection_status.isVisible()
-    assert operator.window.detection_status.text() == "No detection"
+    assert operator.window.detection_status.text() == "No person detection"
 
 
 def test_hardware_and_fallback_to_the_cpu_are_shown(make: Make, video: VideoSource) -> None:

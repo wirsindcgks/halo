@@ -97,9 +97,9 @@
   "wash.save": "Store as default values",
   "detection.loading": "The person detection is starting…",
   "detection.failed": "The person detection does not work. Positions can still be used. ({problem})",
-  "detection.rate": "Detection: {rate} fps",
-  "detection.slow": "Detection slow: {rate} fps",
-  "detection.short": "{rate} fps",
+  "detection.rate": "Person detection: {rate} FPS",
+  "detection.slow": "Person detection: FPS too low ({rate})",
+  "detection.short": "{rate} FPS",
   "advanced.title": "Detection",
   "advanced.smoothing": "Smoothing",
   "advanced.loss_time": "Loss time",
@@ -198,8 +198,8 @@
   "menu.release_all": "Release all",
   "menu.release_all_tip": "All washes fade out, and the lighting software controls the moving heads again.",
   "arrange.done": "Done",
-  "detection.good": "Detection good",
-  "detection.none": "No detection",
+  "detection.good": "Person detection: FPS good",
+  "detection.none": "No person detection",
   "click.not_engaged": "Take control of a moving head first",
   "click.outside": "Outside the allowed area",
   "click.person_not_possible": "This person cannot be followed here",
@@ -223,5 +223,5 @@
   "head.addresses_note": "Halo fills in the addresses from the target program and the name. Change them only for your own OSC profiles.",
   "advanced.smoothing_detail": "Strong is calm, but slower.",
   "advanced.loss_time_detail": "After it, the wash fades out.",
-  "advanced.min_rate_detail": "Below this number of detections per second"
+  "advanced.min_rate_detail": "When the person detection has fewer FPS"
 }

@@ -97,9 +97,9 @@
   "wash.save": "Als Standardwerte speichern",
   "detection.loading": "Die Personenerkennung startet…",
   "detection.failed": "Die Personenerkennung funktioniert nicht. Positionen können weiter verwendet werden. ({problem})",
-  "detection.rate": "Erkennung: {rate} fps",
-  "detection.slow": "Erkennung langsam: {rate} fps",
-  "detection.short": "{rate} fps",
+  "detection.rate": "Personenerkennung: {rate} FPS",
+  "detection.slow": "Personenerkennung: FPS zu niedrig ({rate})",
+  "detection.short": "{rate} FPS",
   "advanced.title": "Erkennung",
   "advanced.smoothing": "Glättung",
   "advanced.loss_time": "Verlustzeit",
@@ -198,8 +198,8 @@
   "menu.release_all": "Alle freigeben",
   "menu.release_all_tip": "Alle Washes blenden aus, und die Lichtsoftware steuert die Moving Heads wieder.",
   "arrange.done": "Fertig",
-  "detection.good": "Erkennung gut",
-  "detection.none": "Keine Erkennung",
+  "detection.good": "Personenerkennung: FPS gut",
+  "detection.none": "Keine Personenerkennung",
   "click.not_engaged": "Zuerst einen Moving Head übernehmen",
   "click.outside": "Außerhalb des erlaubten Bereichs",
   "click.person_not_possible": "Dieser Person kann hier nicht gefolgt werden",
@@ -223,5 +223,5 @@
   "head.addresses_note": "Halo füllt die Adressen nach dem Zielprogramm und dem Namen aus. Ändern ist nur für eigene OSC-Profile nötig.",
   "advanced.smoothing_detail": "Stark ist ruhig, aber träger.",
   "advanced.loss_time_detail": "Danach blendet der Wash aus.",
-  "advanced.min_rate_detail": "Unter so vielen Erkennungen pro Sekunde"
+  "advanced.min_rate_detail": "Bei weniger FPS der Personenerkennung"
 }

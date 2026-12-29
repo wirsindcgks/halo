@@ -113,8 +113,8 @@ The window can also be small, for example beside the lighting software. Then the
 their icons, and the settings of a moving head open below the picture. In a very narrow window, the cards are
 a list below the picture; to arrange them, make the window wider. "Release all" is always visible.
 
-At the top right, Halo says whether the detection is good or too slow. Point at it to see the detections
-per second and the hardware. A small window shows only the coloured dot, and the rate when it is too slow.
+At the top right, Halo says whether the person detection is fast enough: its FPS are the detections per
+second. Point at it to see their number and the hardware. A small window shows only the coloured dot, and the rate when it is too slow.
 
 When a person was not detected for longer than the loss time (1 s), or leaves the allowed area, the wash
 fades out. Choose the person again to go on. When two people cross, the wash can end up on the wrong one:
@@ -144,7 +144,7 @@ from the farther end of the range.
 
 **Camera** also has the settings of the detection: the model, the resolution, the hardware, the smoothing,
 the loss time and the warning. **Live** leads back to the picture. "Release all" stays visible.
-20 detections per second or more are good. Below 12, a warning appears at the top right: choose
+20 FPS (detections per second) or more are good. Below 12, a warning appears at the top right: choose
 a smaller model or a lower resolution then. A larger model mixes up fewer people, if the computer is fast
 enough for it.
 
@@ -173,7 +173,7 @@ Positions can always be used, also while the detection does not work.
   the model, and so does every model you choose for the first time. Start Halo again after that.
 - **"The person detection runs on the CPU":** the chosen hardware does not work. See
   [Faster person detection](installation.md#faster-person-detection).
-- **"Detection slow":** see [Adjust the detection](#5-adjust-the-detection).
+- **"Person detection: FPS too low":** see [Adjust the detection](#5-adjust-the-detection).
 - **A person has no box:** choose a higher resolution or a larger model, and more light on the stage if
   possible. A camera high above the stage makes it harder, see
   [Detection from above](simulation.md#detection-from-above).
