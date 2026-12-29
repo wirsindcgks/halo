@@ -9,7 +9,10 @@ pan, tilt, zoom and dimmer values and sends them via OSC to Lightkey or other li
 - Merge mode: pull request
 - Pushing: only when the owner says so; an approved merge includes the push, also of the
   archived branch, without asking again
-- CI: GitHub Actions
+- CI: GitHub Actions; the check names (`ubuntu-latest`, `windows-latest`, `macos-latest`) are required by the
+  rulesets on GitHub, so change them in both places
+- Rulesets: `main` and `develop` accept only pull requests, also for releases and hotfixes; never merge
+  locally and push. After the owner's approval, `gh pr merge --merge --admin` skips the missing review
 - Review gates: none
 - Security policy: SECURITY.md
 - Languages: Python
