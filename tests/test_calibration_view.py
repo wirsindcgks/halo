@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication
 from halo.core.area import Area
 from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.interfaces import Frame, LightValues
+from halo.ui import calibration_view
 from halo.ui.calibration_view import CalibrationView
 from halo.ui.i18n import Translator
 
@@ -69,6 +70,35 @@ def test_values_are_taken_over_with_a_click(setup: Setup) -> None:
     assert setup.points == (CalibrationPoint(0.25, 0.5, 10, -15, 30),)
 
 
+def take_and_save(setup: Setup) -> None:
+    """Like the main window, confirm each change after saving it."""
+    setup.window.changed.connect(setup.window.show_saved)
+    setup.click(0.25, 0.5)
+    setup.window.take_button.click()
+
+
+def test_button_confirms_for_a_moment_that_the_point_is_saved(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(calibration_view, "SAVED_MS", 20)
+    take_and_save(setup)
+    assert setup.window.take_button.text() == "Saved"
+    QTest.qWait(200)
+    assert setup.window.take_button.text() == "Take over for this point"
+
+
+def test_confirmation_ends_when_the_wash_moves_on(setup: Setup) -> None:
+    take_and_save(setup)
+    setup.window.pan.setValue(12)
+    assert setup.window.take_button.text() == "Take over for this point"
+
+
+def test_only_taking_over_is_confirmed(setup: Setup) -> None:
+    setup.window.changed.connect(setup.window.show_saved)
+    setup.click(0.75, 0.25)
+    assert setup.window.take_button.text() == "Take over for this point"
+
+
 def test_point_can_be_moved(setup: Setup) -> None:
     QTest.mousePress(setup.view, Qt.MouseButton.LeftButton, pos=setup.at(0.25, 0.5))
     QTest.mouseMove(setup.view, setup.at(0.4, 0.6))
@@ -103,23 +133,28 @@ def test_arrow_keys_move_the_wash(setup: Setup) -> None:
     assert (window.pan.value(), window.tilt.value()) == pytest.approx((1.0, 0.9))
 
 
-def test_nothing_is_sent_until_the_operator_switches_the_wash_on(setup: Setup) -> None:
+def test_wash_is_on_when_the_calibration_opens(setup: Setup) -> None:
+    assert setup.window.drive.isChecked()
+    assert setup.output.sent[0] == ("A", LightValues(0, 0, setup.window.zoom.value(), 1))
+
+
+def test_nothing_is_sent_while_the_wash_is_switched_off(setup: Setup) -> None:
+    setup.window.drive.click()
+    setup.output.sent.clear()
     setup.window.pan.setValue(5)
     setup.click(0.25, 0.5)
-    setup.window.finish()
     assert setup.output.sent == []
-    assert setup.output.released == []
+    setup.window.drive.click()
+    assert setup.output.sent == [("A", LightValues(10, 20, 30, 1))]
 
 
 def test_values_are_sent_live_while_they_change(setup: Setup) -> None:
-    setup.window.drive.setChecked(True)
     setup.window.pan.setValue(7)
     assert setup.output.sent[-1] == ("A", LightValues(7, 0, setup.window.zoom.value(), 1))
 
 
 @pytest.mark.parametrize("by_closing", [True, False])
 def test_wash_goes_dark_and_is_released_at_the_end(setup: Setup, by_closing: bool) -> None:
-    setup.window.drive.setChecked(True)
     if by_closing:
         setup.window.finish()
     else:

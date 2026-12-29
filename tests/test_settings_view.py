@@ -284,10 +284,12 @@ def test_every_way_out_of_the_calibration_switches_the_wash_off(make: Make, way:
     window = operator.window
     calibration = window.calibrate("A")
     operator.refresh()
+    assert window.release_all_button.isEnabled()
+    calibration.drive.click()
+    operator.refresh()
     assert not window.release_all_button.isEnabled()
     calibration.drive.click()
     operator.refresh()
-    assert window.release_all_button.isEnabled()
     match way:
         case "release":
             window.release_all_button.click()

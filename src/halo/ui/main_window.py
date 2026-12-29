@@ -247,8 +247,9 @@ class MainWindow(QMainWindow):
     def config(self) -> Config:
         return self._store.config
 
-    def change_config(self, config: Config) -> None:
-        """Use the new configuration and save it. Asks before it replaces a broken file."""
+    def change_config(self, config: Config) -> bool:
+        """Use the new configuration and save it. Asks before it replaces a broken file.
+        Returns whether it is saved."""
         self._store.config = config
         self._apply_config()
         try:
@@ -257,10 +258,13 @@ class MainWindow(QMainWindow):
             except BrokenFileError as error:
                 question = self._text("config.overwrite_broken", problem=str(error))
                 answer = QMessageBox.question(self, self._text("main.title"), question)
-                if answer == QMessageBox.StandardButton.Yes:
-                    self._store.save(overwrite_broken=True)
+                if answer != QMessageBox.StandardButton.Yes:
+                    return False
+                self._store.save(overwrite_broken=True)
         except OSError as error:
             self.show_notice(self._text("config.not_saved", problem=str(error)))
+            return False
+        return True
 
     def refresh(self) -> None:
         """Show the newest picture and the state of the camera."""
@@ -497,7 +501,7 @@ class MainWindow(QMainWindow):
         [head] = [head for head in self.config.heads if head.name == name]
         colour = self._operation.layer.colours[name]
         view = CalibrationView(self._translator, head, self._output, colour)
-        view.changed.connect(self._change_head)
+        view.changed.connect(self._change_calibration)
         view.closed.connect(self._end_calibration)
         self._calibration = view
         self._show_page(view)
@@ -527,12 +531,16 @@ class MainWindow(QMainWindow):
         if self._list_after:
             self.open_settings(Page.HEADS)
 
-    def _change_head(self, head: MovingHead) -> None:
-        heads = tuple(head if old.name == head.name else old for old in self.config.heads)
-        self._change_heads(heads)
+    def _change_calibration(self, head: MovingHead) -> None:
+        if self._change_head(head) and self._calibration is not None:
+            self._calibration.show_saved()
 
-    def _change_heads(self, heads: tuple[MovingHead, ...]) -> None:
-        self.change_config(replace(self.config, heads=heads))
+    def _change_head(self, head: MovingHead) -> bool:
+        heads = tuple(head if old.name == head.name else old for old in self.config.heads)
+        return self._change_heads(heads)
+
+    def _change_heads(self, heads: tuple[MovingHead, ...]) -> bool:
+        return self.change_config(replace(self.config, heads=heads))
 
     def show_notice(self, text: str) -> None:
         """Show a message without stopping the program."""

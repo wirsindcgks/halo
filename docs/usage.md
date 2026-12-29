@@ -25,18 +25,20 @@ the old calibration points are wrong: calibrate the moving head again.
 ## 3. Calibrate each moving head
 
 Click **Calibrate** and choose the moving head. Halo learns here which pan, tilt and zoom belong to a
-position in the picture. The calibration takes the place of the picture until you click "Done". "Release all"
-also switches its wash off.
+position in the picture. The calibration takes the place of the picture until you click "Done".
+
+**The wash goes on at once** and moves to the middle of its pan and tilt range, so that you see where it
+points. The button at the top of **Points** switches it off and on again; "Release all" also switches it off,
+and so does "Done".
 
 ![Calibration: the wash lights the person at point 2](images/calibrate-points.png)
 
-1. In **Points**, click "Switch the wash on". From now on, the moving head is lit and moves.
-2. Let a person stand on the stage and click them in the picture, at chest height. This sets a point.
-3. Aim the wash at the upper body with the sliders or the arrow keys, and set the zoom so that it lights
-   exactly one person. Click "Take over for this point".
-4. Repeat this for 6 points; 4 are the minimum. Spread them freely over the stage, the outer ones close to
+1. Let a person stand on the stage and click them in the picture, at chest height. This sets a point.
+2. Aim the wash at the upper body with the sliders or the arrow keys, and set the zoom so that it lights
+   exactly one person. Click "Take over for this point". The button shows "Saved" for a moment.
+3. Repeat this for 6 points; 4 are the minimum. Spread them freely over the stage, the outer ones close to
    its edges and never all but one on a line.
-5. In **Area**, click the corners of the allowed area in order, and the first one again to close it. Any
+4. In **Area**, click the corners of the allowed area in order, and the first one again to close it. Any
    shape is possible. The wash never leaves this area. Without an area, the whole picture is allowed.
 
 ![Calibration: the allowed area with its corners](images/calibrate-area.png)

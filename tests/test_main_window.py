@@ -200,6 +200,26 @@ def test_calibration_is_opened_for_a_device_and_stored(
     assert make_window().config.heads == (MovingHead("A"), changed)
 
 
+@pytest.mark.parametrize("fails", [False, True])
+def test_taking_over_a_point_is_only_confirmed_when_it_is_saved(
+    make_window: MakeWindow, monkeypatch: pytest.MonkeyPatch, fails: bool
+) -> None:
+    window = make_window()
+    point = CalibrationPoint(0.1, 0.2, 1, 2, 30)
+    window.change_config(Config(heads=(MovingHead("A", points=(point,)),)))
+    calibration = window.calibrate("A")
+    calibration.view.pressed.emit(0)
+    if fails:
+
+        def fail(store: ConfigStore, overwrite_broken: bool = False) -> None:
+            raise OSError("disk full")
+
+        monkeypatch.setattr(ConfigStore, "save", fail)
+    calibration.take_button.click()
+    assert (calibration.take_button.text() == "Saved") is not fails
+    assert len(notices(window)) == int(fails)
+
+
 def test_broken_profile_is_shown_at_start(make_window: MakeWindow, tmp_path: Path) -> None:
     (tmp_path / "profiles").mkdir()
     (tmp_path / "profiles" / "desk.yaml").write_text("name: 3", encoding="utf-8")
