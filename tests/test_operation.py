@@ -353,7 +353,7 @@ def test_moving_head_that_cannot_be_used_says_why(make: Make, head: MovingHead, 
 def test_setup_is_locked_while_a_moving_head_is_engaged(make: Make) -> None:
     operator = make(A)
     window = operator.window
-    locked = (window.heads_action, window.open_action, window.calibration_menu)
+    locked = (window.heads_action, window.open_action)
     assert all(entry.isEnabled() for entry in locked)
     take_over(operator, "A")
     operator.refresh()

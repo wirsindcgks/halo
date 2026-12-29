@@ -115,6 +115,8 @@ class MainWindow(QMainWindow):
         self._calibration: CalibrationView | None = None
         self._list_after = False
         """The calibration was started in the list of the moving heads, and leads back there."""
+        self._waiting: tuple[str, bool] | None = None
+        """The moving head whose calibration opens when all are released, and `_list_after`."""
         self._settings: SettingsView | None = None
         self._apply_config()
 
@@ -271,6 +273,8 @@ class MainWindow(QMainWindow):
         if self._closing and self.engine.all_released:
             self.close()
             return
+        if self._waiting is not None and self.engine.all_released:
+            self._open_calibration(*self._waiting)
         done = (
             self._reader is not None,
             bool(self.config.heads),
@@ -283,6 +287,7 @@ class MainWindow(QMainWindow):
         self.release_all_button.setEnabled(
             any(self.engine.status(head.name).engaged for head in self.config.heads)
             or self._calibration is not None
+            or self._waiting is not None
         )
         self._show_detection()
         views: list[VideoView] = [self.video]
@@ -326,12 +331,7 @@ class MainWindow(QMainWindow):
             self._settings.set_locked(locked)
         self.open_action.setEnabled(not locked)
         self.heads_action.setEnabled(not locked)
-        can_calibrate = not locked and bool(self.config.heads)
-        self.calibration_menu.setEnabled(can_calibrate)
-        self._calibrate_button.setEnabled(can_calibrate)
-        note = self._text("menu.locked")
-        self.heads_action.setToolTip(note if locked else self._text("menu.heads"))
-        self._calibrate_button.setToolTip(note if locked else self._text("menu.calibration"))
+        self.heads_action.setToolTip(self._text("menu.locked" if locked else "menu.heads"))
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Release all moving heads first; `refresh` closes the window when that is done."""
@@ -359,6 +359,8 @@ class MainWindow(QMainWindow):
         self._output.set_heads(self.config.heads)
         self._operation.set_heads(self.config.heads, self._profiles)
         self.calibration_menu.clear()
+        self.calibration_menu.setEnabled(bool(self.config.heads))
+        self._calibrate_button.setEnabled(bool(self.config.heads))
         for head in self.config.heads:
             action = self.calibration_menu.addAction(f"{head.name}…")
             action.triggered.connect(partial(self._start_calibration, head.name))
@@ -470,6 +472,7 @@ class MainWindow(QMainWindow):
     def _leave_page(self) -> bool:
         """Returns `False` when the operator wants to stay there because of unsaved changes."""
         self._list_after = False
+        self._wait_for_release(None)
         if self._calibration is not None:
             self._calibration.finish()
         return self._settings is None or self._settings.leave()
@@ -481,22 +484,40 @@ class MainWindow(QMainWindow):
         self._operation.set_arranging(on)
 
     def _release_all(self) -> None:
+        self._wait_for_release(None)
         # The calibration moves the wash itself, without the engine.
         if self._calibration is not None:
             self._calibration.finish()
         self._operation.release_all()
 
     def _start_calibration(self, name: str, from_list: bool = False) -> None:
+        """Release all moving heads first; `refresh` opens the calibration when that is done."""
         # Open settings would later overwrite the new points.
-        if self._leave_page():
-            self.calibrate(name)
-            self._list_after = from_list
+        if not self._leave_page():
+            return
+        self.engine.disengage_all()
+        if self.engine.all_released:
+            self._open_calibration(name, from_list)
+        else:
+            self.arrange_action.setChecked(False)
+            self._wait_for_release((name, from_list))
+            self.refresh()
+
+    def _open_calibration(self, name: str, from_list: bool) -> None:
+        self._wait_for_release(None)
+        self.calibrate(name)
+        self._list_after = from_list
+
+    def _wait_for_release(self, waiting: tuple[str, bool] | None) -> None:
+        self._waiting = waiting
+        self._operation.set_waiting(None if waiting is None else waiting[0])
 
     def _change_camera(self, video: VideoSource, advanced: AdvancedSettings) -> None:
         self.change_config(replace(self.config, video=video, advanced=advanced))
 
     def calibrate(self, name: str) -> CalibrationView:
-        """Open the calibration mode for the moving head, in the place of the operation."""
+        """Open the calibration mode for the moving head, in the place of the operation.
+        All moving heads must be released."""
         self.arrange_action.setChecked(False)
         [head] = [head for head in self.config.heads if head.name == name]
         colour = self._operation.layer.colours[name]
@@ -512,7 +533,7 @@ class MainWindow(QMainWindow):
         """Calibrate the first moving head that needs it."""
         for head in self.config.heads:
             if self.engine.status(head.name).problem:
-                self.calibrate(head.name)
+                self._start_calibration(head.name)
                 return
 
     def _move_card(self, name: str, place: tuple[float, float]) -> None:
