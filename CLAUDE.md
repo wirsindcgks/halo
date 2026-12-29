@@ -37,4 +37,5 @@ In a new worktree, run `uv sync` first.
 - Tests with Qt that wait for another thread: in this PySide version `QTest.qWait` keeps the Python lock,
   so other threads hardly run. Use `QEventLoop` or short `time.sleep` calls.
 - What the user sees is described in `docs/`; `tests/test_example.py` checks the example files there.
-- The program sends nothing to the lighting software until the operator activates a moving head.
+- The program sends nothing to the lighting software until the operator activates a moving head or
+  opens its calibration, which switches its wash on.

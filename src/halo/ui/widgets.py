@@ -2,9 +2,10 @@
 
 from collections.abc import Iterable
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen, QResizeEvent
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen, QResizeEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QBoxLayout,
     QCheckBox,
     QDoubleSpinBox,
@@ -171,6 +172,49 @@ def side_by_side(*widgets: QWidget, stretch: int = -1) -> QWidget:
     for index, widget in enumerate(widgets):
         layout.addWidget(widget, int(index == stretch))
     return holder
+
+
+DRAG_DISTANCE = 3
+"""So many pixels change a number by its smallest step when it is dragged."""
+
+
+class NumberDrag(QObject):
+    """Dragging to the left or right in the number box changes the number, finer than a slider.
+    A click is still for typing."""
+
+    def __init__(self, box: QDoubleSpinBox) -> None:
+        super().__init__(box)
+        self._box = box
+        self._start: float | None = None
+        self._value: float | None = None
+        """The value at the start of the drag, `None` as long as it can still be a click."""
+        box.lineEdit().setCursor(Qt.CursorShape.SizeHorCursor)
+        box.lineEdit().installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if not isinstance(event, QMouseEvent):
+            return False
+        x = event.position().x()
+        if event.type() == QEvent.Type.MouseButtonPress:
+            self._start = x if event.button() == Qt.MouseButton.LeftButton else None
+            self._value = None
+        elif event.type() == QEvent.Type.MouseMove and self._start is not None:
+            threshold = QApplication.startDragDistance()
+            if self._value is None and abs(x - self._start) >= threshold:
+                self._value = self._box.value()
+                # From here on, so that the number does not jump.
+                self._start += threshold if x > self._start else -threshold
+            if self._value is not None:
+                steps = int((x - self._start) / DRAG_DISTANCE)
+                self._box.setValue(self._value + steps * 10 ** -self._box.decimals())
+            return True
+        elif event.type() == QEvent.Type.MouseButtonRelease and self._start is not None:
+            self._start = None
+            if self._value is not None:
+                self._value = None
+                self._box.lineEdit().deselect()
+                self._box.clearFocus()  # The arrow keys belong to the wash again.
+        return False
 
 
 def slider_box(
