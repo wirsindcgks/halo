@@ -95,8 +95,10 @@ follows the person; a lit position has a square. A cone of light leads from the 
 head to its target. All of this is grey while the light is off.
 
 While Halo controls the selected moving head, its name is shown at the mouse pointer in its colour.
-Without a name, a click aims no moving head. In "Automatic", the person whom a click would choose is highlighted. A click on the name of another moving head in the picture
-selects it. When a click cannot be used, a note beside it says why, for example outside the allowed area.
+Without a name, a click aims no moving head. In "Automatic", the person whom a click would choose is
+highlighted. A click on the name of another moving head in the picture aims the selected one at the same
+person or position. To select another moving head, click its card. When a click cannot be used, a note beside
+it says why, for example outside the allowed area.
 
 To place the cards, for example where the moving heads hang, choose **Arrange** in the menu at the top left,
 drag them, and click **Done** below the picture. Near a line of the grid, a card snaps to it, also at the
