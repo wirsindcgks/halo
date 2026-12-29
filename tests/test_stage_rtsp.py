@@ -58,6 +58,26 @@ def test_halo_reads_the_picture_and_can_come_back(server: RtspServer) -> None:
     assert not server.has_viewers
 
 
+def test_decoder_holds_back_no_pictures(
+    server: RtspServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each thread of the decoder delays the picture by one more. The simulated camera cannot show
+    this delay: its JPEG is always decoded at once, unlike the H.264 and H.265 of real cameras."""
+    parameters: list[int] = []
+    capture = cv2.VideoCapture
+
+    def spy(address: str, backend: int, values: list[int]) -> cv2.VideoCapture:
+        parameters.extend(values)
+        return capture(address, backend, values)
+
+    monkeypatch.setattr(cv2, "VideoCapture", spy)
+    video = OpenCvInput(source(server))
+    assert video.read() is not None
+    video.close()
+    options = dict(zip(parameters[::2], parameters[1::2], strict=True))
+    assert options.get(cv2.CAP_PROP_N_THREADS) == 1
+
+
 @pytest.mark.parametrize("data", [b"nonsense\r\n\r\n", b"x" * 40_000, b"PLAY\r\n\r\n", b""])
 def test_garbage_does_not_stop_the_server(server: RtspServer, data: bytes) -> None:
     with socket.create_connection(("127.0.0.1", server.port)) as connection:

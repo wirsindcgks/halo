@@ -66,11 +66,15 @@ def _open(source: VideoSource) -> cv2.VideoCapture:
             capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
             capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         case SourceKind.RTSP if source.address.lower().startswith(("rtsp://", "rtsps://")):
-            timeouts = [
+            options = [
                 *(cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, TIMEOUT_MS),
                 *(cv2.CAP_PROP_READ_TIMEOUT_MSEC, TIMEOUT_MS),
+                # Each thread of the decoder holds back one picture. By default, OpenCV uses one per
+                # processor core, up to 16: more than half a second. The variable above cannot
+                # change that.
+                *(cv2.CAP_PROP_N_THREADS, 1),
             ]
-            capture = cv2.VideoCapture(source.address, cv2.CAP_FFMPEG, timeouts)
+            capture = cv2.VideoCapture(source.address, cv2.CAP_FFMPEG, options)
         case SourceKind.FILE:
             capture = cv2.VideoCapture(source.address, cv2.CAP_FFMPEG)
         case _:
