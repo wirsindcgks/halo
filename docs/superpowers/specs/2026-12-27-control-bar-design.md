@@ -23,8 +23,8 @@ not: cards on the picture show where the moving heads hang, as in Lightkey.
   stays until the moving head is released, also when a person is lost.
 - **Maximum brightness** in the bar is the same value as in the settings: it applies at once and until Halo
   is closed, unless it is stored there.
-- **Release all** at the top right, never hidden in a small window. **Arrange** is in the menu; "Done" below
-  the picture ends it.
+- **Release all** at the top right, never hidden in a small window. **Arrange** is beside
+  the bar (since #102); "Done" below the picture ends it.
 - **In the picture:** a person who is followed has a box in the colour of the moving head with its name on
   it, a position a square. Only the selected moving head has a faint cone of light. Without light, all of
   it is grey.

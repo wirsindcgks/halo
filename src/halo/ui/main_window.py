@@ -7,7 +7,7 @@ from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer
-from PySide6.QtGui import QCloseEvent, QFontMetrics, QResizeEvent, QShowEvent
+from PySide6.QtGui import QAction, QCloseEvent, QFontMetrics, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
@@ -103,7 +103,7 @@ class MainWindow(QMainWindow):
         """The operation, or the settings or the calibration in its place. The toolbar stays."""
         self._pages.addWidget(self._operation)
         self.setCentralWidget(self._pages)
-        self._operation.setFocus()  # Otherwise the menu button starts with a frame.
+        self._operation.setFocus()  # Otherwise a button starts with a frame.
         self._control = ControlLoop(self.engine.update)
         self._closing = False
         self._make_detector = make_detector
@@ -134,47 +134,33 @@ class MainWindow(QMainWindow):
         # Its context menu could hide the toolbar for good.
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
 
-        menu = QMenu(self)
-        self._locked_note = menu.addAction(self._text("menu.locked"))
-        self._locked_note.setEnabled(False)
-        self.settings_action = menu.addAction(
-            icon("settings"), self._text("menu.settings"), partial(self.open_settings, Page.CAMERA)
-        )
-        self.arrange_action = menu.addAction(icon("arrange"), self._text("menu.arrange"))
+        self.arrange_action = QAction(icon("arrange"), self._text("menu.arrange"), self)
         self.arrange_action.setCheckable(True)
         self.arrange_action.toggled.connect(self._arrange)
+        self.arrange_button = self._operation.arrange_button
+        self.arrange_button.setDefaultAction(self.arrange_action)
         self.arrange_done_button = self._operation.done_button
         self._operation.arranging_done.connect(partial(self.arrange_action.setChecked, False))
-        menu.addSeparator()
-        self.open_action = menu.addAction(icon("folder"), self._text("menu.open"), self._open)
-        self.save_as_action = menu.addAction(
-            icon("save"), self._text("menu.save_as"), self._save_as
-        )
-        self.calibration_menu = QMenu(self)
-
-        def add_menu(shape: str, text: str, menu: QMenu) -> QToolButton:
-            button = QToolButton()
-            button.setIcon(icon(shape))
-            button.setText(text)
-            button.setToolTip(text)
-            button.setAccessibleName(text)
-            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            button.setMenu(menu)
-            button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-            bar.addWidget(button)
-            return button
-
-        button = add_menu("menu", self._text("menu.main"), menu)
-        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        self.live_action = bar.addAction(icon("live"), self._text("menu.live"), self._show_live)
         self.source_action = bar.addAction(
             icon("camera"), self._text("menu.camera"), partial(self.open_settings, Page.CAMERA)
         )
         self.heads_action = bar.addAction(
             icon("head"), self._text("menu.heads"), partial(self.open_settings, Page.HEADS)
         )
-        self._calibrate_button = add_menu(
-            "calibrate", self._text("menu.calibration"), self.calibration_menu
-        )
+        for action in (self.live_action, self.source_action, self.heads_action):
+            action.setCheckable(True)  # The one of the current page is checked.
+        self.calibration_menu = QMenu(self)
+        text = self._text("menu.calibration")
+        self._calibrate_button = QToolButton()
+        self._calibrate_button.setIcon(icon("calibrate"))
+        self._calibrate_button.setText(text)
+        self._calibrate_button.setToolTip(text)
+        self._calibrate_button.setAccessibleName(text)
+        self._calibrate_button.setCheckable(True)
+        self._calibrate_button.setMenu(self.calibration_menu)
+        self._calibrate_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        bar.addWidget(self._calibrate_button)
         space = QWidget()
         space.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         bar.addWidget(space)
@@ -282,7 +268,7 @@ class MainWindow(QMainWindow):
         )
         self._operation.needs_setup = not all(done)
         self._operation.refresh()
-        self.arrange_action.setEnabled(not self.cards.is_list)
+        self._show_current()
         self._lock_setup(not self.engine.all_released)
         self.release_all_button.setEnabled(
             any(self.engine.status(head.name).engaged for head in self.config.heads)
@@ -310,6 +296,15 @@ class MainWindow(QMainWindow):
         if self.guide.isVisible():
             self.video.show_message("")  # The guide says what is missing.
 
+    def _show_current(self) -> None:
+        """Highlight the button of the current page. A click changes it only for a moment."""
+        page = None if self._settings is None else self._settings.page
+        in_calibration = self._calibration is not None
+        self.live_action.setChecked(page is None and not in_calibration)
+        self.source_action.setChecked(page is Page.CAMERA)
+        self.heads_action.setChecked(page is not None and page is not Page.CAMERA)
+        self._calibrate_button.setChecked(in_calibration)
+
     def _camera_message(self) -> str:
         address = self._source.shown_address
         match None if self._reader is None else self._reader.state:
@@ -326,10 +321,8 @@ class MainWindow(QMainWindow):
 
     def _lock_setup(self, locked: bool) -> None:
         """Moving heads must not change while Halo controls them."""
-        self._locked_note.setVisible(locked)
         if self._settings is not None:
             self._settings.set_locked(locked)
-        self.open_action.setEnabled(not locked)
         self.heads_action.setEnabled(not locked)
         self.heads_action.setToolTip(self._text("menu.locked" if locked else "menu.heads"))
 
@@ -449,8 +442,14 @@ class MainWindow(QMainWindow):
         view.heads_changed.connect(self._change_heads)
         view.calibrate_wanted.connect(partial(self._start_calibration, from_list=True))
         view.closed.connect(self._close_settings)
+        view.open_wanted.connect(self._open)
+        view.save_as_wanted.connect(self._save_as)
         self._settings = view
         self._show_page(view)
+
+    def _show_live(self) -> None:
+        if self._settings is not None or self._calibration is not None:
+            self._leave_page()
 
     def _show_page(self, page: QWidget) -> None:
         self._pages.addWidget(page)
@@ -478,9 +477,8 @@ class MainWindow(QMainWindow):
         return self._settings is None or self._settings.leave()
 
     def _arrange(self, on: bool) -> None:
-        if on and not self._leave_page():
-            self.arrange_action.setChecked(False)
-            return
+        if on:
+            self._wait_for_release(None)
         self._operation.set_arranging(on)
 
     def _release_all(self) -> None:
@@ -573,8 +571,6 @@ class MainWindow(QMainWindow):
         box.open()
 
     def _open(self) -> None:
-        if not self._leave_page():
-            return
         name, _ = QFileDialog.getOpenFileName(
             self, self._text("menu.open"), str(self._store.path.parent), self._filter()
         )
@@ -586,6 +582,8 @@ class MainWindow(QMainWindow):
             self.show_notice(self._text("config.not_opened", problem=str(error)))
             return
         self._apply_config()
+        self._close_settings()  # They show the old configuration.
+        self.open_settings(Page.CAMERA)
 
     def _save_as(self) -> None:
         name, _ = QFileDialog.getSaveFileName(

@@ -61,14 +61,14 @@ def test_cards_are_a_list_below_the_picture_in_a_narrow_window(make: Make) -> No
     cards = [place(operator.card(name)) for name in "ABCD"]
     assert all(card.top() > video.bottom() for card in cards)
     assert [card.top() for card in cards] == sorted({card.top() for card in cards})
-    assert not operator.window.arrange_action.isEnabled()
+    assert not operator.window.arrange_button.isVisible()
     operator.card("B").quick_button.click()
     operator.click(0.5, 0.5)
     assert operator.window.engine.status("B").position is not None
     resize(operator, 1000, 700)
     video = place(operator.window.video)
     assert all(video.contains(place(operator.card(name))) for name in "ABCD")
-    assert operator.window.arrange_action.isEnabled()
+    assert operator.window.arrange_button.isVisible()
 
 
 def turn_wheel(part: QWidget) -> None:
@@ -147,7 +147,7 @@ def test_settings_can_be_narrow(qapp: QApplication) -> None:
     settings.window.resize(420, 700)
     qapp.processEvents()
     assert settings.window.width() == 420
-    settings.window.heads_button.click()
+    settings.window.go(Page.HEADS)
     assert settings.window.page is Page.HEADS
     settings.window.rows[1].edit_button.click()
     qapp.processEvents()

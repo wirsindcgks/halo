@@ -122,7 +122,7 @@ def test_other_page_asks_about_unsaved_changes(
     settings.window.open_head(0)
     settings.rename("C")
     monkeypatch.setattr(settings.window, "ask_to_save", returning(answer))
-    settings.window.camera_button.click()
+    settings.window.go(Page.CAMERA)
     assert len(settings.heads) == saved and settings.window.page is page
 
 
@@ -132,10 +132,10 @@ def test_leaving_asks_only_when_something_was_changed(
     settings = Settings()
     settings.window.source.rtsp.setText("rtsp://camera/2")
     monkeypatch.setattr(settings.window, "ask_to_save", returning(None))
-    settings.window.back_button.click()
+    settings.window.leave()
     assert not settings.closed
     settings.window.source.rtsp.setText(VIDEO.address)
-    settings.window.back_button.click()
+    settings.window.leave()
     assert settings.closed and settings.camera == []
 
 
@@ -157,11 +157,9 @@ def test_keys_save_and_go_back(qapp: QApplication) -> None:
 def test_heads_are_locked_during_the_operation(qapp: QApplication) -> None:
     settings = Settings(Page.HEADS, locked=True)
     assert settings.window.page is Page.CAMERA
-    settings.window.heads_button.click()
-    assert settings.window.page is Page.CAMERA
+    assert not settings.window.open_button.isEnabled()
     settings.window.set_locked(False)  # The last wash has faded out.
-    settings.window.heads_button.click()
-    assert settings.window.page is Page.HEADS
+    assert settings.window.open_button.isEnabled()
 
 
 def settings_of(operator: Operator) -> SettingsView | None:
@@ -183,7 +181,7 @@ def test_settings_take_the_place_of_the_picture(make: Make) -> None:
     assert not window.video.isVisible() and window.release_all_button.isVisible()
     window.heads_action.trigger()
     assert settings_of(operator) is view and view.page is Page.HEADS
-    view.back_button.click()
+    operator.window.live_action.trigger()
     assert settings_of(operator) is None and window.video.isVisible()
 
 
@@ -193,7 +191,7 @@ def test_no_key_takes_control_while_the_settings_are_open(make: Make) -> None:
     QApplication.processEvents()
     QTest.keyClick(view, Qt.Key.Key_1)
     assert not operator.window.engine.status("A").engaged
-    view.back_button.click()
+    operator.window.live_action.trigger()
     QApplication.processEvents()
     QTest.keyClick(operator.window, Qt.Key.Key_1)
     assert operator.window.engine.status("A").engaged
@@ -208,7 +206,7 @@ def test_settings_are_used_and_lead_to_the_calibration(
     view = opened(operator)
     view.camera_saved.emit(VideoSource(), AdvancedSettings(loss_time=3))
     assert operator.window.config.advanced.loss_time == 3
-    view.heads_button.click()
+    operator.window.heads_action.trigger()
     view.rows[1].calibrate_button.click()
     assert calibrated == ["B"] and settings_of(operator) is None
 
@@ -226,25 +224,25 @@ def test_unsaved_changes_keep_the_settings_open(
     view.source.rtsp.setText("rtsp://camera/2")
     monkeypatch.setattr(view, "ask_to_save", returning(None))
     window.calibration_menu.actions()[0].trigger()
-    window.arrange_action.trigger()
+    window.live_action.trigger()
     window.close()
     assert settings_of(operator) is view and window.isVisible()
-    assert calibrated == [] and not window.arrange_action.isChecked()
+    assert calibrated == []
     monkeypatch.setattr(view, "ask_to_save", returning(False))
-    window.arrange_action.trigger()
-    assert settings_of(operator) is None and window.cards.is_arranging
+    window.live_action.trigger()
+    assert settings_of(operator) is None
 
 
 def test_open_settings_are_unlocked_when_the_last_wash_is_released(make: Make) -> None:
     operator = make(A)
     operator.card("A").quick_button.click()
-    view = opened(operator)
+    opened(operator)
     operator.refresh()
-    assert not view.heads_button.isEnabled()
+    assert not operator.window.heads_action.isEnabled()
     operator.window.release_all_button.click()
     operator.wait_for(lambda: operator.window.engine.all_released)
     operator.refresh()
-    assert view.heads_button.isEnabled()
+    assert operator.window.heads_action.isEnabled()
 
 
 def calibration_of(operator: Operator) -> CalibrationView | None:
@@ -254,7 +252,7 @@ def calibration_of(operator: Operator) -> CalibrationView | None:
 def test_calibration_from_the_list_leads_back_to_the_list(make: Make) -> None:
     operator = make(A, B)
     view = opened(operator)
-    view.heads_button.click()
+    operator.window.heads_action.trigger()
     view.rows[1].calibrate_button.click()
     calibration = calibration_of(operator)
     assert calibration is not None and calibration.window() is operator.window
@@ -278,7 +276,7 @@ def test_calibration_from_the_menu_leads_back_to_the_picture(make: Make) -> None
     assert window.video.isVisible()
 
 
-@pytest.mark.parametrize("way", ["release", "camera", "arrange", "close"])
+@pytest.mark.parametrize("way", ["release", "camera", "live", "close"])
 def test_every_way_out_of_the_calibration_switches_the_wash_off(make: Make, way: str) -> None:
     operator = make(A)
     window = operator.window
@@ -290,8 +288,8 @@ def test_every_way_out_of_the_calibration_switches_the_wash_off(make: Make, way:
             window.release_all_button.click()
         case "camera":
             window.source_action.trigger()
-        case "arrange":
-            window.arrange_action.trigger()
+        case "live":
+            window.live_action.trigger()
         case _:
             window.close()
     assert operator.output.sent[-1][1].dimmer == 0

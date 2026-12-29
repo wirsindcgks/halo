@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from enum import Enum, auto
 from functools import cache, partial
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QCursor,
@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QStackedWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -410,6 +411,15 @@ class OperationView(QWidget):
         self._bars.addWidget(self.bar)
         self._bars.addWidget(self._hint_bar)
         self._bars.setFixedHeight(self.bar.height())
+        self.arrange_button = QToolButton()
+        """The main window says what it does."""
+        self.arrange_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.arrange_button.setIconSize(QSize(20, 20))
+        self.arrange_button.setMinimumSize(BUTTON_HEIGHT, BUTTON_HEIGHT)
+        controls = QHBoxLayout()
+        controls.setSpacing(8)
+        controls.addWidget(self._bars, 1)
+        controls.addWidget(self.arrange_button)
         self.panel: WashPanel | None = None
         """The open settings. They always belong to the selected moving head."""
         self.detection_dot = QLabel("●")
@@ -438,7 +448,7 @@ class OperationView(QWidget):
         self._below = QVBoxLayout()
         """For the settings, when there is no room beside the picture."""
         layout.addLayout(self._middle, 1)
-        layout.addWidget(self._bars)
+        layout.addLayout(controls)
         layout.addWidget(self._card_list, 1)
         layout.addLayout(self._below)
         self._layout = layout
@@ -483,6 +493,12 @@ class OperationView(QWidget):
             if size is Size.MEDIUM:
                 panel.setFixedHeight(min(wanted, free - MIN_PICTURE))
         self._bars.setVisible(shows_bars)
+        self.arrange_button.setVisible(shows_bars and not narrow and bool(self.layer.cards))
+        style = Qt.ToolButtonStyle
+        wide = size is Size.WIDE
+        self.arrange_button.setToolButtonStyle(
+            style.ToolButtonTextUnderIcon if wide else style.ToolButtonIconOnly
+        )
         self._card_list.setVisible(narrow and panel is None)
         if narrow:
             # The same height without a selection, so that the picture does not jump.
