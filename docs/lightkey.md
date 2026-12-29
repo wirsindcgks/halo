@@ -19,10 +19,11 @@ and lower case matter. Give each moving head its own short name.
 Click **Moving heads** in the toolbar and add each moving head:
 
 - **Name:** the short name from Lightkey. The addresses are filled in from it.
-- **Profile:** Lightkey.
-- **Time for the full pan and tilt range:** optional, see [waiting time](usage.md#waiting-time).
-- **Pan, tilt and zoom range:** as in the manual of the moving head. A pan range of 540° goes from -270°
-  to 270°.
+- **Pan range**, **Tilt range** and **Zoom range:** as in the manual of the moving head. A pan range of 540°
+  goes from -270° to 270°.
+- **Travel time over the full range:** optional, see [waiting time](usage.md#waiting-time).
+- **Invert pan** and **Invert tilt:** usually off, see [what they do](usage.md#2-create-the-moving-heads).
+- **Target program:** Lightkey.
 
 Halo sends these values:
 
