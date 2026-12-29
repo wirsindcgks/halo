@@ -60,19 +60,9 @@ the model of the person detection, once. The usage statistics of the libraries i
 
 ## Development
 
-```
-uv sync
-uv run python -m halo
-uv run python -m halo.tools.osc_monitor   # shows the OSC messages Halo sends
-uv run python -m halo.tools.stage         # simulated stage with camera and moving heads
-uv run python -m pytest
-uv run python -m pyright
-uv run ruff check
-uv run ruff format --check
-```
-
-GitHub Actions runs the tests, the type check and the linter on Linux, Windows and macOS for every pull
-request and for `develop`. The structure of the code is described in [CLAUDE.md](CLAUDE.md).
+- [Contributing](CONTRIBUTING.md): setup, checks, branches and pull requests
+- [Architecture](docs/architecture.md): the way from the picture to the light, threads and interfaces
+- [Security policy](SECURITY.md): how to report a vulnerability
 
 ## License
 
