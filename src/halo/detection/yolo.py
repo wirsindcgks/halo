@@ -3,6 +3,7 @@
 Ultralytics is under AGPL-3.0. No other module of Halo may depend on it.
 """
 
+import math
 import os
 import shutil
 import sys
@@ -24,6 +25,15 @@ DOWNLOAD_TIMEOUT = 20
 MIN_CONFIDENCE = 0.1
 """Low, because the tracker also uses unsure detections to keep a person."""
 PERSON_CLASS = 0
+CLOSE_HEIGHT = 2.3
+"""Height of the part that is searched again, in heights of the person."""
+CLOSE_RESOLUTION = 640
+CLOSE_DISTANCE = 2.0
+"""How far from the expected place the person can be, in sizes of the person."""
+CLOSE_MIN_HEIGHT = 160
+"""In pixels. A smaller part would be enlarged too much."""
+EDGE = 0.01
+"""A box this close to the edge of the part is cut off, in sizes of the part."""
 WARM_UP_PICTURE = np.zeros((36, 64, 3), dtype=np.uint8)
 """16:9, as most cameras have it."""
 AMD = 0x1002
@@ -68,10 +78,46 @@ class YoloDetector(PersonDetector):
         try:
             if self._acceleration is Acceleration.DIRECTML and self._shape != shape(frame.image):
                 self._load(np.zeros_like(frame.image))
-            result = self._predict(frame.image)
         except Exception as error:
             self._fall_back(error)
-            result = self._predict(frame.image)
+        return self._find(frame.image, self._resolution)
+
+    def look_closer(self, frame: Frame, place: Detection) -> Detection | None:
+        height, width = frame.image.shape[:2]
+        ratio, resolution = 1.0, min(self._resolution, CLOSE_RESOLUTION)
+        if self._acceleration is Acceleration.DIRECTML:  # Fast only with the prepared size.
+            ratio, resolution = self._shape, self._resolution
+        part_height = max(CLOSE_HEIGHT * (place.bottom - place.top) * height, CLOSE_MIN_HEIGHT)
+        part_height = min(part_height, height, width / ratio)
+        rows, columns = round(part_height), round(part_height * ratio)
+        top = _start((place.top + place.bottom) / 2 * height, rows, height)
+        left = _start((place.left + place.right) / 2 * width, columns, width)
+        found = self._find(frame.image[top : top + rows, left : left + columns], resolution)
+        persons = [
+            Detection(
+                (left + box.left * columns) / width,
+                (top + box.top * rows) / height,
+                (left + box.right * columns) / width,
+                (top + box.bottom * rows) / height,
+                box.confidence,
+            )
+            for box in found
+            # Of a person at the edge, only a part is visible here.
+            if (box.left > EDGE or left == 0)
+            and (box.top > EDGE or top == 0)
+            and (box.right < 1 - EDGE or left + columns == width)
+            and (box.bottom < 1 - EDGE or top + rows == height)
+        ]
+        # The part also shows others and things that look like a person.
+        nearest = min(persons, key=lambda box: _distance(box, place), default=None)
+        return nearest if nearest and _distance(nearest, place) <= CLOSE_DISTANCE else None
+
+    def _find(self, image: NDArray[np.uint8], resolution: int) -> list[Detection]:
+        try:
+            result = self._predict(image, resolution)
+        except Exception as error:
+            self._fall_back(error)
+            result = self._predict(image, resolution)
         return to_detections(result.boxes.xyxyn.cpu().numpy(), result.boxes.conf.cpu().numpy())
 
     def _fall_back(self, error: Exception) -> None:
@@ -90,22 +136,34 @@ class YoloDetector(PersonDetector):
         # The first detection is slow, because it still prepares the model. DirectML prepares it for
         # the shape of this picture and needs several times as long for all others.
         self._shape = shape(picture)
-        self._predict(picture)
+        self._predict(picture, self._resolution)
         if self._acceleration is Acceleration.DIRECTML:
             # ONNX Runtime uses the CPU without an error when the graphics card does not work.
             if DIRECTML_PROVIDER not in self._model.predictor.model.session.get_providers():
                 raise DetectorError("the graphics card is not used")
 
-    def _predict(self, image: NDArray[np.uint8]) -> Any:
+    def _predict(self, image: NDArray[np.uint8], resolution: int) -> Any:
         [result] = self._model.predict(
             image,
             classes=[PERSON_CLASS],
             conf=MIN_CONFIDENCE,
-            imgsz=self._resolution,
+            imgsz=resolution,
             device=self._device,
             verbose=False,
         )
         return result
+
+
+def _start(centre: float, size: int, limit: int) -> int:
+    """Return where a part around the centre starts, so that it stays inside the picture."""
+    return min(max(round(centre - size / 2), 0), limit - size)
+
+
+def _distance(box: Detection, place: Detection) -> float:
+    """Between the centres, in sizes of the box at the place."""
+    x = (box.left + box.right - place.left - place.right) / 2 / (place.right - place.left)
+    y = (box.top + box.bottom - place.top - place.bottom) / 2 / (place.bottom - place.top)
+    return math.hypot(x, y)
 
 
 def shape(image: NDArray[np.uint8]) -> float:

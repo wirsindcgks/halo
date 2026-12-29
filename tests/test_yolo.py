@@ -10,7 +10,7 @@ from urllib.request import urlopen
 import numpy as np
 import pytest
 
-from halo.core.interfaces import DetectorError, Frame
+from halo.core.interfaces import Detection, DetectorError, Frame
 from halo.core.settings import Acceleration, AdvancedSettings, ModelSize
 from halo.detection import yolo
 from halo.detection.yolo import YoloDetector, to_detections
@@ -248,3 +248,88 @@ def test_directml_converts_the_model_once_and_runs(tmp_path: Path) -> None:
     assert sorted(file.name for file in tmp_path.iterdir()) == ["yolo26n.onnx", "yolo26n.pt"]
     (tmp_path / "yolo26n.pt").write_bytes(b"not read again")
     assert YoloDetector(settings, tmp_path).fallback == ""
+
+
+class Recorder:
+    """A model that finds the same boxes in every picture."""
+
+    def __init__(self, *boxes: tuple[float, float, float, float]) -> None:
+        self.boxes = np.array(boxes, dtype=np.float32).reshape(-1, 4)
+        self.shapes: list[tuple[int, ...]] = []
+        self.sizes: list[int] = []
+
+    def predict(self, image: Any, **options: Any) -> Any:
+        import torch
+
+        self.shapes.append(image.shape)
+        self.sizes.append(options["imgsz"])
+        boxes = SimpleNamespace(
+            xyxyn=torch.from_numpy(self.boxes),  # pyright: ignore
+            conf=torch.full((len(self.boxes),), 0.8),
+        )
+        return [SimpleNamespace(boxes=boxes)]
+
+
+def recording_detector(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, resolution: int, model: Recorder
+) -> YoloDetector:
+    (tmp_path / "yolo26n.pt").touch()
+    monkeypatch.setattr(yolo, "open_model", lambda path, wanted: (model, "cpu"))  # pyright: ignore
+    detector = YoloDetector(replace(SMALL, resolution=resolution), tmp_path)
+    model.shapes.clear()
+    model.sizes.clear()
+    return detector
+
+
+LARGE = Frame(np.zeros((1000, 2000, 3), dtype=np.uint8), 1.0)
+
+
+def test_closer_look_enlarges_the_place_and_returns_positions_in_the_whole_picture(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    model = Recorder((0.25, 0.25, 0.75, 0.75))
+    detector = recording_detector(monkeypatch, tmp_path, 1280, model)
+    found = detector.look_closer(LARGE, Detection(0.48, 0.4, 0.52, 0.6, 0.9))
+    assert found is not None
+    [(height, width, _)] = model.shapes
+    assert height == width == round(yolo.CLOSE_HEIGHT * 200)
+    assert model.sizes == [yolo.CLOSE_RESOLUTION]
+    half = height / 4
+    assert astuple(found)[:4] == pytest.approx(
+        (0.5 - half / 2000, 0.5 - half / 1000, 0.5 + half / 2000, 0.5 + half / 1000), abs=0.001
+    )
+
+
+def test_closer_look_stays_inside_the_picture(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    model = Recorder((0.0, 0.1, 0.3, 0.9))
+    detector = recording_detector(monkeypatch, tmp_path, 320, model)
+    found = detector.look_closer(LARGE, Detection(0.0, 0.4, 0.04, 0.6, 0.9))
+    assert found is not None
+    assert found.left == 0
+    assert model.sizes == [320]
+    detector.look_closer(LARGE, Detection(0.0, 0.0, 1.0, 1.0, 0.9))
+    assert model.shapes[-1] == (1000, 1000, 3)
+
+
+def test_closer_look_ignores_persons_cut_off_by_its_edge(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    model = Recorder((0.0, 0.2, 0.2, 0.8), (0.8, 0.2, 1.0, 0.8))
+    detector = recording_detector(monkeypatch, tmp_path, 640, model)
+    assert detector.look_closer(LARGE, Detection(0.48, 0.4, 0.52, 0.6, 0.9)) is None
+
+
+def test_closer_look_returns_only_the_person_at_the_place(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    beside, person = (0.1, 0.3, 0.2, 0.7), (0.45, 0.3, 0.55, 0.7)
+    place = Detection(0.48, 0.4, 0.52, 0.6, 0.9)
+    detector = recording_detector(monkeypatch, tmp_path, 640, Recorder(beside, person))
+    found = detector.look_closer(LARGE, place)
+    assert found is not None
+    assert (found.left + found.right) / 2 == pytest.approx(0.5, abs=0.001)
+    (tmp_path / "other").mkdir()
+    detector = recording_detector(monkeypatch, tmp_path / "other", 640, Recorder(beside))
+    assert detector.look_closer(LARGE, place) is None

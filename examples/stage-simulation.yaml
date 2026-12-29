@@ -179,5 +179,6 @@ advanced:
   resolution: 1280
   acceleration: auto
   smoothing: 0.5
-  loss_time: 1.0
+  lead_time: 0.3
+  loss_time: 1.5
   min_rate: 12.0

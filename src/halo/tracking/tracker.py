@@ -5,6 +5,7 @@ tracks that are left. A person who is half hidden is therefore not lost.
 """
 
 import itertools
+import math
 
 import numpy as np
 from numpy.typing import NDArray
@@ -17,6 +18,22 @@ SURE = 0.4
 MIN_OVERLAP = 0.2
 """Share of the common area that a track and a sure detection need."""
 MIN_OVERLAP_UNSURE = 0.5
+MARGIN = 1.0
+MIN_OVERLAP_MARGIN = 0.1
+"""For somebody who starts to run: a sure detection can also continue a track that is left when
+both boxes overlap after they were extended to each side by this share of their width."""
+SAME_PERSON = 0.7
+"""Share of a box inside the one of a known person from which on it is no other person. The model
+sometimes returns two boxes for one person."""
+SAME_BOX = 0.7
+"""Common area from which on two detections are the same one, for example after a closer look."""
+COAST_TIME = 0.5
+"""A person who is not seen is expected to come to rest with this time constant, in seconds."""
+ESTABLISHED = 5
+"""After so many detections, a person is worth a closer look. Things on the stage are sometimes
+taken for a person, but rarely that often."""
+MAX_MISSING = 2
+"""For so many persons the detection may look closer, because each time takes a while."""
 POSITION_GAIN = 0.7
 SPEED_GAIN = 0.3
 """How much one detection changes the estimated position and speed."""
@@ -29,24 +46,27 @@ class _Track:
         self.number = number
         self.box = box
         self.seen = now
+        self.count = 1
+        """Number of detections."""
         self._centre = _centre(box)
         self._speed = np.zeros(2)
 
     def expected(self, now: float) -> NDArray[np.float64]:
         """Where the box should be now: left, top, right, bottom."""
-        centre = self._centre + self._speed * (now - self.seen)
+        centre = self._centre + self._speed * _coasted(now - self.seen)
         half = np.array([self.box.right - self.box.left, self.box.bottom - self.box.top]) / 2
         return np.concatenate([centre - half, centre + half])
 
     def update(self, box: Detection, now: float) -> None:
         elapsed = now - self.seen
         if elapsed > 0:
-            expected = self._centre + self._speed * elapsed
+            expected = self._centre + self._speed * _coasted(elapsed)
             error = _centre(box) - expected
             self._centre = expected + POSITION_GAIN * error
             self._speed = self._speed + SPEED_GAIN * error / elapsed
         self.box = box
         self.seen = now
+        self.count += 1
 
 
 class Tracker:
@@ -58,23 +78,61 @@ class Tracker:
     def update(self, detections: list[Detection], now: float) -> list[Person]:
         """Return the persons in this frame. `now` is the time stamp of the frame."""
         self._tracks = [track for track in self._tracks if now - track.seen <= self.keep_lost]
+        detections = _distinct(detections)
         sure = [d for d in detections if d.confidence >= SURE]
         unsure = [d for d in detections if d.confidence < SURE]
         rest = self._assign(self._tracks, sure, now, MIN_OVERLAP)
-        open_tracks = [track for track in self._tracks if track.seen != now]
-        self._assign(open_tracks, unsure, now, MIN_OVERLAP_UNSURE)
-        self._tracks += [_Track(next(_numbers), box, now) for box in rest]
+        self._assign(self._open(now), unsure, now, MIN_OVERLAP_UNSURE)
+        rest = self._assign(self._open(now), rest, now, MIN_OVERLAP_MARGIN, MARGIN)
+        for box in sorted(rest, key=lambda box: box.confidence, reverse=True):
+            seen = [track.box for track in self._tracks if track.seen == now]
+            if not any(_share_inside(box, other) >= SAME_PERSON for other in seen):
+                self._tracks.append(_Track(next(_numbers), box, now))
         return [Person(track.number, track.box) for track in self._tracks if track.seen == now]
 
+    def missing(self, detections: list[Detection], now: float) -> list[Detection]:
+        """Return where the persons should be for whom there is no sure detection, those seen last
+        first. Changes nothing."""
+        tracks = [
+            track
+            for track in self._tracks
+            if now - track.seen <= self.keep_lost and track.count >= ESTABLISHED
+        ]
+        sure = [d for d in detections if d.confidence >= SURE]
+        if not tracks:
+            return []
+        expected = np.array([track.expected(now) for track in tracks])
+        found = np.zeros(len(tracks), dtype=bool)
+        if sure:
+            overlaps = _overlaps(expected, _corners(sure))
+            rows, columns = linear_sum_assignment(overlaps, maximize=True)
+            found[rows] = overlaps[rows, columns] >= MIN_OVERLAP
+        lost = [i for i in range(len(tracks)) if not found[i]]
+        lost.sort(key=lambda i: tracks[i].seen, reverse=True)
+        places: list[list[float]] = np.clip(expected[lost[:MAX_MISSING]], 0.0, 1.0).tolist()
+        return [
+            Detection(left, top, right, bottom, 0.0)
+            for left, top, right, bottom in places
+            if right > left and bottom > top  # else outside the picture
+        ]
+
+    def _open(self, now: float) -> list[_Track]:
+        return [track for track in self._tracks if track.seen != now]
+
     def _assign(
-        self, tracks: list[_Track], boxes: list[Detection], now: float, min_overlap: float
+        self,
+        tracks: list[_Track],
+        boxes: list[Detection],
+        now: float,
+        min_overlap: float,
+        margin: float = 0.0,
     ) -> list[Detection]:
         """Continue the tracks with the boxes that fit best. Return the boxes that are left."""
         if not tracks or not boxes:
             return boxes
         overlaps = _overlaps(
-            np.array([track.expected(now) for track in tracks]),
-            np.array([(b.left, b.top, b.right, b.bottom) for b in boxes]),
+            _extend(np.array([track.expected(now) for track in tracks]), margin),
+            _extend(_corners(boxes), margin),
         )
         used: set[int] = set()
         rows, columns = linear_sum_assignment(overlaps, maximize=True)
@@ -83,6 +141,37 @@ class Tracker:
                 tracks[row].update(boxes[column], now)
                 used.add(column)
         return [box for i, box in enumerate(boxes) if i not in used]
+
+
+def _distinct(boxes: list[Detection]) -> list[Detection]:
+    """Keep only the surest one of boxes that are nearly the same."""
+    kept: list[Detection] = []
+    for box in sorted(boxes, key=lambda box: box.confidence, reverse=True):
+        if not kept or _overlaps(_corners([box]), _corners(kept)).max() < SAME_BOX:
+            kept.append(box)
+    return kept
+
+
+def _coasted(elapsed: float) -> float:
+    return COAST_TIME * (1 - math.exp(-elapsed / COAST_TIME))
+
+
+def _corners(boxes: list[Detection]) -> NDArray[np.float64]:
+    return np.array([(b.left, b.top, b.right, b.bottom) for b in boxes])
+
+
+def _extend(corners: NDArray[np.float64], margin: float) -> NDArray[np.float64]:
+    """Make the boxes wider by this share of their width on each side."""
+    extra = margin * (corners[:, 2] - corners[:, 0])
+    return corners + np.stack([-extra, 0 * extra, extra, 0 * extra], axis=1)
+
+
+def _share_inside(box: Detection, other: Detection) -> float:
+    """How much of the smaller box is inside the other one."""
+    width = min(box.right, other.right) - max(box.left, other.left)
+    height = min(box.bottom, other.bottom) - max(box.top, other.top)
+    smaller = min((b.right - b.left) * (b.bottom - b.top) for b in (box, other))
+    return max(width, 0.0) * max(height, 0.0) / max(smaller, 1e-12)
 
 
 def _centre(box: Detection) -> NDArray[np.float64]:
