@@ -76,3 +76,11 @@ The types are `feat`, `fix`, `test`, `refactor`, `docs` and `chore`.
 2. Open the pull request against `develop`. Write `Closes #<issue number>` in the description, and what you
    have tried by hand, for example with the simulated stage.
 3. It is merged after a review, when all checks are green.
+
+[Rulesets](https://github.com/wirsindcgks/halo/rules) on GitHub enforce this:
+
+- `main` and `develop` change only through pull requests with a merge commit. This also applies to releases
+  (from `develop` to `main`) and to admins.
+- The checks must be green on Linux, Windows and macOS. For `develop`, your branch must also be up to date.
+- Somebody else must approve the last state of the pull request. Only admins may merge without an approval.
+- Branches in `archive/` and version tags such as `0.1.2` cannot be moved or deleted.
