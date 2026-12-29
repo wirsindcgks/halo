@@ -126,7 +126,7 @@ class Engine:
                 removed.control.update(time.perf_counter())
 
     def set_advanced(self, settings: AdvancedSettings) -> None:
-        """Another smoothing applies to persons who are chosen from now on."""
+        """Another smoothing or lead time applies to persons who are chosen from now on."""
         with self._lock:
             self._advanced = settings
 
@@ -212,7 +212,7 @@ class Engine:
         entry.motion = None
         entry.lost = False
         if person is not None:
-            entry.motion = MotionFilter(self._advanced.smoothing)
+            entry.motion = MotionFilter(self._advanced.smoothing, self._advanced.lead_time)
             entry.motion.see(x, y, self._seen_at)
         entry.aim = aim
         entry.control.go_to(aim)

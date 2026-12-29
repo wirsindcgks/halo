@@ -10,6 +10,7 @@ CHANGED = AdvancedSettings(
     resolution=960,
     acceleration=Acceleration.CUDA,
     smoothing=0.7,
+    lead_time=0.35,
     loss_time=2.5,
     min_rate=15,
 )

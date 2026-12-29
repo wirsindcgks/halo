@@ -110,6 +110,11 @@ class PersonDetector(ABC):
         """Return the persons in the frame. May take long; do not call it in the user interface
         thread."""
 
+    def look_closer(self, frame: Frame, place: Detection) -> Detection | None:
+        """Search again for one person who should be at this place but was not found, for example
+        with this part of the picture enlarged. A module that cannot do that finds nobody."""
+        return None
+
 
 class LightOutput(ABC):
     """Sends values to the lighting software. Creating a module must not send anything."""

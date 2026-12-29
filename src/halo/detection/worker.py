@@ -24,14 +24,19 @@ class WorkerState(Enum):
 
 
 class DetectionWorker:
-    """`on_result` is called in the thread of the worker with each frame and its persons."""
+    """`on_result` is called in the thread of the worker with each frame and its persons, and
+    `missing` before it."""
 
     def __init__(
         self,
         load: Callable[[], PersonDetector],
         on_result: Callable[[Frame, list[Detection]], None],
+        missing: Callable[[list[Detection], float], list[Detection]] = lambda found, now: [],
     ) -> None:
+        """`missing` gets the persons found in a frame and its time stamp, and returns the places
+        where the detector has to look closer."""
         self._load = load
+        self._missing = missing
         self._on_result = on_result
         self._reader: FrameReader | None = None
         self._state = WorkerState.WAITING
@@ -89,6 +94,11 @@ class DetectionWorker:
                 continue
             try:
                 persons = self.detector.detect(frame)
+                if reader is self._reader:
+                    for place in self._missing(persons, frame.timestamp):
+                        person = self.detector.look_closer(frame, place)
+                        if person is not None:
+                            persons = [*persons, person]
                 self._finished.append(time.perf_counter())
                 if reader is self._reader:  # else the camera has changed meanwhile
                     self._on_result(frame, persons)
