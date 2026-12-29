@@ -16,9 +16,11 @@ click on the name tag of W1 while W2 was selected sent W2 away from its person.
 - **Before the click:** while Halo controls the selected moving head, the mouse pointer is a cross in its
   colour. In "Automatic", the person under the mouse is highlighted in this colour. Without a highlight, the
   click lights the position. With touch, there is no preview.
-- **Name tags** select their moving head, like its card. The pointer is a hand there. The box of a person
-  always means the person, also where a tag covers it. The tag of the selected moving head is no button, so
-  that its position can be corrected by a small distance.
+- **Name tags** stand for the target below them: a click on the tag of another moving head aims the selected
+  one at the same person or position. Only cards select, because selecting with a tag kept two moving heads
+  from lighting the same place. The name at the pointer says which one moves. The box of a person always means
+  the person, also where a tag covers it. A click on the tag of the selected moving head aims at the place of
+  the click, so that its position can be corrected by a small distance.
 
 ## Approaches
 

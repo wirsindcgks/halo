@@ -129,28 +129,28 @@ class OperationVideo(VideoView):
         """The person the next click would choose."""
         if self._mouse is None or self._colour is None or self._mode is not Mode.AUTOMATIC:
             return None
-        return self.person_at(*self.to_picture(self._mouse))
+        return self.choice_at(*self.to_picture(self._mouse))
 
-    def name_at(self, x: float, y: float) -> str | None:
-        """The other moving head whose name tag is there. The box of a person comes first."""
-        if self.person_at(x, y) is not None:
-            return None
+    def target_at(self, x: float, y: float) -> Target | None:
+        """The target of another moving head whose name tag is there."""
         at = self.to_widget(x, y)
-        for tag, name in reversed(self._tags):  # The one painted last is on top.
-            reach = TAG_REACH
-            if name != self._selected and tag.adjusted(-reach, -reach, reach, reach).contains(at):
-                return name
+        for reach in (0, TAG_REACH):  # The name itself counts more than the space around another.
+            for tag, name in reversed(self._tags):  # The one painted last is on top.
+                if tag.adjusted(-reach, -reach, reach, reach).contains(at):
+                    others = (target for target in self.targets if target.name != self._selected)
+                    return next((target for target in others if target.name == name), None)
         return None
 
+    def choice_at(self, x: float, y: float) -> Person | None:
+        """The person a click there means: in their box, or on a name above it."""
+        person = self.person_at(x, y)
+        target = self.target_at(x, y)
+        if person is None and target is not None:
+            person = next((p for p in self.persons if p.id == target.person), None)
+        return person
+
     def _show_cursor(self) -> None:
-        over_name = (
-            self._mouse is not None
-            and not self.picture_rect().isEmpty()
-            and self.name_at(*self.to_picture(self._mouse)) is not None
-        )
-        if over_name:
-            self.setCursor(Qt.CursorShape.PointingHandCursor)
-        elif self._colour is None or self._selected is None:
+        if self._colour is None or self._selected is None:
             self.unsetCursor()
         else:
             self.setCursor(_named_arrow(self._selected, self._colour))
@@ -164,7 +164,6 @@ class OperationVideo(VideoView):
 
     def _move_mouse(self, at: QPointF) -> None:
         self._mouse = at
-        self._show_cursor()
         self.update()
 
     def leaveEvent(self, event: QEvent) -> None:
@@ -200,7 +199,6 @@ class OperationVideo(VideoView):
     def show_targets(self, targets: list[Target]) -> None:
         if targets != self.targets:
             self.targets = targets
-            self._show_cursor()  # A name can move away from under the mouse.
             self.update()
 
     def show_grid(self, grid: Grid | None) -> None:
@@ -230,9 +228,9 @@ class OperationVideo(VideoView):
             if target.lamp is not None:
                 self._paint_cone(painter, target, target.lamp, radius)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        self._tags = []
         followed = self.followed
-        hovered = self.hovered
+        hovered = self.hovered  # Needs the names that were painted before.
+        self._tags = []
         for person in self.persons:
             box = person.box
             rect = QRectF(self.to_widget(box.left, box.top), self.to_widget(box.right, box.bottom))
@@ -247,11 +245,15 @@ class OperationVideo(VideoView):
             else:
                 self._paint_marked(painter, rect, colour, names)
         visible = {person.id for person in self.persons}
+        places: dict[tuple[float, float], list[Target]] = {}
         for target in self.targets:
             if target.person not in visible:
-                at = self.to_widget(*target.position)
-                rect = QRectF(at.x() - radius, at.y() - radius, 2 * radius, 2 * radius)
-                self._paint_marked(painter, rect, target.colour, [target])
+                places.setdefault(target.position, []).append(target)
+        for position, targets in places.items():
+            at = self.to_widget(*position)
+            rect = QRectF(at.x() - radius, at.y() - radius, 2 * radius, 2 * radius)
+            lit = (target.colour for target in targets if target.colour != LIGHT_OFF)
+            self._paint_marked(painter, rect, next(lit, LIGHT_OFF), targets)
         if self.note is not None:
             self._paint_note(painter, self.to_widget(*self.note[0]), self.note[1])
 
@@ -739,10 +741,6 @@ class OperationView(QWidget):
 
     def _click(self, x: float, y: float) -> None:
         self._leave_panel()
-        other = None if self.layer.is_arranging else self.video.name_at(x, y)
-        if other is not None:
-            self._select(other)
-            return
         reason = self._choose_target(x, y)
         if reason:
             self.video.show_note(x, y, reason)
@@ -764,8 +762,11 @@ class OperationView(QWidget):
             return self._problem(name, status.problem) or self._text("click.not_engaged")
         person = None
         if self._modes.get(name, Mode.AUTOMATIC) is Mode.AUTOMATIC:
-            person = self.video.person_at(x, y)
+            person = self.video.choice_at(x, y)
         if person is None:
+            other = self.video.target_at(x, y)
+            if other is not None:
+                x, y = other.position  # The name stands for the place below it.
             return "" if self._engine.go_to(name, x, y) else self._text("click.outside")
         # The person can also have gone since the picture was drawn.
         followed = self._engine.follow(name, person.id)
