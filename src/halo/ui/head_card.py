@@ -171,7 +171,8 @@ class HeadCard(QFrame):
             self._shown = status.engaged, light
             self._show_quick(status.engaged, light)
         self.quick_button.setEnabled(status.active or not status.engaged)
-        self.quick_button.setHidden(state.is_warning and not status.engaged)
+        # Without the dimmer, Halo cannot switch the light.
+        self.quick_button.setHidden(status.external_dimmer if status.engaged else state.is_warning)
 
     def _show_quick(self, engaged: bool, light: bool) -> None:
         if not engaged:

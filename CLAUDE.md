@@ -39,3 +39,4 @@ In a new worktree, run `uv sync` first.
 - What the user sees is described in `docs/`; `tests/test_example.py` checks the example files there.
 - The program sends nothing to the lighting software until the operator activates a moving head or
   opens its calibration, which switches its wash on.
+- Never send a dimmer value for a moving head with `external_dimmer`: the lighting software controls it.

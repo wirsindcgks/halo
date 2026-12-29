@@ -584,6 +584,7 @@ class OperationView(QWidget):
                     mode=self._modes.get(name, Mode.AUTOMATIC),
                     brightness=self._engine.settings(name).max_brightness,
                     settings_open=self.panel is not None,
+                    external_dimmer=status.external_dimmer,
                 )
             if status.position is not None:
                 colour = self.layer.colours[name] if status.light else LIGHT_OFF
@@ -632,6 +633,9 @@ class OperationView(QWidget):
         """Does not cover the picture, so that the operation can go on."""
         if self.layer.is_arranging:
             return
+        if self._heads[name].external_dimmer:  # None of them has an effect.
+            self._select(name)
+            return
         self.close_settings()
         panel = WashPanel(
             self._translator,
@@ -663,7 +667,7 @@ class OperationView(QWidget):
         if self.panel is None:
             return
         name = self._selected
-        if name is None:
+        if name is None or self._heads[name].external_dimmer:
             self.close_settings()
             return
         now = self._engine.settings(name)

@@ -51,6 +51,9 @@ Drag in the picture to turn the view. "Through the camera" shows what Halo gets.
 walk on paths that cross, or follow the arrow keys while the window of the stage is active. With less work
 light, the detection has a harder task.
 
+The stage takes the place of the lighting software but has no dimmer controls of its own. So a moving head whose
+dimmer the [lighting software controls](usage.md#only-aim) moves but stays dark.
+
 The light has no shadows, and the brightness is only roughly right.
 
 ## Another position of the camera

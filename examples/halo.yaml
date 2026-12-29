@@ -17,6 +17,7 @@ heads:
     # arrived. 0: unknown, wait_time applies.
     pan_time: 0
     tilt_time: 0
+    external_dimmer: false # true: the lighting software controls the dimmer, Halo only aims
     profile: Lightkey
     addresses:
       pan: /fixture/W1/overrides/panAngle

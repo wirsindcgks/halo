@@ -30,7 +30,8 @@ release: /head/{name}/release # Gives the moving head back to the program; leave
 - Without a `range`, pan, tilt and zoom are sent in degrees and the dimmer from 0 to 1. `scale` is a
   factor for these values.
 - For pan and tilt, 0° is the middle of the range.
-- A value without an address is not sent.
+- A value without an address is not sent. If the lighting software is to control the dimmer, choose that in the
+  settings of the moving head instead, see [Only aim](usage.md#only-aim): Halo then also leaves out the fades.
 - The addresses are filled in when you create a moving head. You can change them for each one.
 
 The OSC monitor shows what Halo sends, without any lighting program:

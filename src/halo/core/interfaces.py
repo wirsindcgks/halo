@@ -69,8 +69,8 @@ class LightValues:
     """Degrees, 0 is the middle of the range."""
     zoom: float
     """Beam angle in degrees."""
-    dimmer: float
-    """From 0 (dark) to 1 (full)."""
+    dimmer: float | None
+    """From 0 (dark) to 1 (full). `None`: the lighting software controls it, so do not send it."""
 
 
 class VideoInputError(Exception):

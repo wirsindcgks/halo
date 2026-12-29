@@ -6,7 +6,7 @@ from itertools import chain, count, cycle, pairwise, repeat
 
 import numpy as np
 import pytest
-from fakes import FakeLightOutput
+from fakes import FakeLightOutput, brightness
 
 from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.engine import ControlLoop, Engine
@@ -241,7 +241,7 @@ class Walk:
             if step % 4 == 0:
                 self.engine.see([seen(1, self.x)] if visible else [], self.now)
             self.engine.update(self.now)
-        return [values.dimmer for _, values in self.output.sent[before:]]
+        return [brightness(values) for _, values in self.output.sent[before:]]
 
 
 SLOW_FADE = WashSettings(wait_time=0, fade_in=0, fade_out=0.5)
@@ -410,3 +410,41 @@ def test_loop_runs_in_the_background_and_survives_an_error() -> None:
     number = len(times)
     time.sleep(0.06)
     assert len(times) == number
+
+
+def test_moving_head_with_an_external_dimmer_is_only_aimed() -> None:
+    head = replace(B, external_dimmer=True, settings=WashSettings())
+    engine, output = make_engine(head)
+    engine.engage("B")
+    engine.go_to("B", 0.5, 0.5)
+    run(engine, 1)
+    assert output.sent[-1][1].pan == pytest.approx(50)
+    assert engine.status("B").external_dimmer
+    engine.set_heads([])
+    assert output.released == ["B"]
+    assert {values.dimmer for _, values in output.sent} == {None}
+
+
+def test_changed_choice_of_the_dimmer_applies_to_a_known_moving_head() -> None:
+    engine, output = make_engine(B)
+    engine.set_heads([replace(B, external_dimmer=True)])
+    engine.engage("B")
+    engine.go_to("B", 0.5, 0.5)
+    run(engine)
+    assert {values.dimmer for _, values in output.sent} == {None}
+
+
+def test_lost_person_with_an_external_dimmer_is_reported() -> None:
+    engine, output = make_engine(replace(A, external_dimmer=True))
+    engine.engage("A")
+    engine.see([seen(1, 0.5)], 0)
+    assert engine.follow("A", 1)
+    engine.update(0)
+    engine.see([seen(1, 0.95)], 0.1)
+    for step in range(1, 40):
+        engine.update(step * 0.025)
+    status = engine.status("A")
+    assert (status.engaged, status.active, status.lost) == (True, False, True)
+    assert output.sent[-1][1].pan <= 80  # It stays inside the allowed area.
+    assert {values.dimmer for _, values in output.sent} == {None}
+    assert output.released == []
