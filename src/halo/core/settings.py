@@ -84,6 +84,10 @@ class AdvancedSettings:
     smoothing: float = 0.5
     """From 0 (a wash follows a person at once) to 1 (very calm, but slower)."""
 
+    lead_time: float = 0.2
+    """How far ahead of a walking person a wash aims, in seconds. Makes up for the delay of the
+    camera and of the moving head, which Halo cannot measure."""
+
     loss_time: float = 1.0
     """A wash fades out when its person was not detected for longer than this, in seconds."""
 
@@ -97,5 +101,7 @@ class AdvancedSettings:
             raise ValueError("loss_time must be above 0")
         if not 0 <= self.smoothing <= 1:
             raise ValueError("smoothing must be from 0 to 1")
+        if not 0 <= self.lead_time <= 1:
+            raise ValueError("lead_time must be from 0 to 1")
         if not 160 <= self.resolution <= 1920 or self.resolution % 32:
             raise ValueError("resolution must be a multiple of 32 from 160 to 1920")

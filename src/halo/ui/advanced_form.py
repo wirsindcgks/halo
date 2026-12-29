@@ -39,6 +39,7 @@ class AdvancedForm(QWidget):
             self._acceleration.addItem(self._text(f"advanced.acceleration_{option}"), option)
         self._add("acceleration", self._acceleration)
         self._smoothing = self._slider("smoothing", 0, 100, " %", 0)
+        self._lead_time = self._slider("lead_time", 0, 1, " s", 2)
         self._loss_time = self._slider("loss_time", 0.1, 10, " s", 1)
         self._min_rate = self._slider("min_rate", 1, 60, "", 0)
         explanation = note(self._text("advanced.note"))
@@ -56,6 +57,7 @@ class AdvancedForm(QWidget):
             resolution=int(self._resolution.currentData()),
             acceleration=Acceleration(self._acceleration.currentData()),
             smoothing=self._smoothing.value() / 100,
+            lead_time=self._lead_time.value(),
             loss_time=self._loss_time.value(),
             min_rate=self._min_rate.value(),
         )
@@ -70,6 +72,7 @@ class AdvancedForm(QWidget):
 
     def _show(self, settings: AdvancedSettings) -> None:
         self._smoothing.setValue(settings.smoothing * 100)
+        self._lead_time.setValue(settings.lead_time)
         self._loss_time.setValue(settings.loss_time)
         self._min_rate.setValue(settings.min_rate)
         self._model.setCurrentIndex(self._model.findData(settings.model))

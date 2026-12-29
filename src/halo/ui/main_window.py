@@ -111,7 +111,7 @@ class MainWindow(QMainWindow):
         self._tracker = Tracker()
         self._advanced: AdvancedSettings = self.config.advanced
         self._slow_since: float | None = None
-        self._worker = DetectionWorker(self._load_detector, self._take_persons)
+        self._worker = DetectionWorker(self._load_detector, self._take_persons, self._find_missing)
         self._calibration: CalibrationView | None = None
         self._list_after = False
         """The calibration was started in the list of the moving heads, and leads back there."""
@@ -381,6 +381,10 @@ class MainWindow(QMainWindow):
     def _load_detector(self) -> PersonDetector:
         """Runs in the thread of the worker."""
         return self._make_detector(self._advanced, self._store.model_directory)
+
+    def _find_missing(self, found: list[Detection], now: float) -> list[Detection]:
+        """Runs in the thread of the worker."""
+        return self._tracker.missing(found, now)
 
     def _take_persons(self, frame: Frame, found: list[Detection]) -> None:
         """Runs in the thread of the worker."""

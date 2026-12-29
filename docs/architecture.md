@@ -20,10 +20,12 @@ flowchart LR
 
 1. A `VideoInput` reads the camera. `FrameReader` keeps only the newest frame and opens a lost camera again.
 2. `DetectionWorker` gives the newest frame to the `PersonDetector`, which returns a box for each person.
-   Frames that arrive meanwhile are skipped, so a slow detection never falls behind.
+   Frames that arrive meanwhile are skipped, so a slow detection never falls behind. Where `Tracker` expects
+   a known person but the detector found none, it looks closer: it searches the enlarged part of the picture.
 3. `Tracker` gives each person a number that stays the same across frames.
 4. `Engine` knows the target of every moving head: a position or a person. For a person, `MotionFilter`
-   predicts where they are now. This bridges the time between two detections.
+   predicts where they are now. This bridges the time between two detections. It hardly moves while the
+   person stands, follows quickly when they start or stop, and aims ahead of them by the lead time.
 5. `Interpolator` turns the position in the picture into pan, tilt and zoom, with the calibration points of
    the moving head. Outside the allowed area, a click is refused, and a wash that follows a person fades out.
 6. `HeadControl` adds the dimmer and the sequence: move in the dark, wait, fade in, fade out, release.
@@ -80,6 +82,7 @@ The interfaces are in `core/interfaces.py`, and their docstrings say what a modu
   `core/settings.py`, its fields in `ui/source_form.py`, and create the module in `MainWindow._apply_config`.
 - **Detection:** implement `PersonDetector`. The constructor loads the model and may take long. `MainWindow`
   gets it as `make_detector`, which receives the settings of the detection and the folder for the models.
+  `look_closer` is optional; without it, persons are lost more often in difficult light.
 - **Output:** for a program that understands OSC, an [OSC profile](osc-profiles.md) is enough. For another
   protocol, implement `LightOutput`. `MainWindow` gets it as `make_output`. It must not send anything before
   `send` or `release` is called.

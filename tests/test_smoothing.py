@@ -17,10 +17,12 @@ WALK = 0.15
 type Path = Callable[[float], float]
 
 
-def follow(path: Path, seconds: float, smoothing: float = 0.5) -> NDArray[np.float64]:
+def follow(
+    path: Path, seconds: float, smoothing: float = 0.5, lead_time: float = 0.0
+) -> NDArray[np.float64]:
     """Return rows with the time, the true position and the output."""
     random = np.random.default_rng(1)
-    motion = MotionFilter(smoothing)
+    motion = MotionFilter(smoothing, lead_time)
     motion.see(path(0.0), 0.5, 0.0)
     frame = 1
     rows: list[tuple[float, float, float]] = []
@@ -91,3 +93,34 @@ def test_frames_out_of_order_are_ignored() -> None:
     motion.see(0.9, 0.9, 0.9)
     motion.see(0.9, 0.9, 1.0)
     assert motion.move(1.0) == pytest.approx((0.5, 0.5))
+
+
+def test_standing_person_hardly_moves_the_light() -> None:
+    rows = follow(lambda t: 0.5, 20)[80:]
+    speed = np.abs(np.diff(rows[:, 2])).mean() * 40
+    assert speed < 0.006  # 6 cm per second on a stage 10 m wide
+
+
+def test_sprint_is_followed_closely() -> None:
+    def sprint(t: float) -> float:
+        return 0.2 + 0.35 * min(max(t - 2, 0.0), 1.6)
+
+    rows = follow(sprint, 6)
+    running = rows[(rows[:, 0] > 2) & (rows[:, 0] < 4.2)]
+    assert np.abs(running[:, 2] - running[:, 1]).mean() < 0.022
+    assert rows[:, 2].max() < 0.2 + 0.35 * 1.6 + 0.07
+
+
+def test_slow_walk_is_not_mistaken_for_standing() -> None:
+    rows = follow(lambda t: 0.3 + 0.03 * t, 8)[80:]
+    assert np.abs(rows[:, 2] - rows[:, 1]).max() < 0.015
+
+
+def test_lead_time_aims_ahead_of_a_walking_person() -> None:
+    rows = follow(lambda t: 0.1 + WALK * t, 5, lead_time=0.2)[80:]
+    assert (rows[:, 2] - rows[:, 1]).mean() == pytest.approx(WALK * 0.2, abs=0.008)
+
+
+def test_lead_time_does_not_disturb_a_standing_person() -> None:
+    rows = follow(lambda t: 0.5, 20, lead_time=0.5)[80:]
+    assert np.abs(rows[:, 2] - 0.5).max() < 0.01
