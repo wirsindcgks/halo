@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#2b3038"/>
+<stop offset="1" stop-color="#121417"/>
+</linearGradient>
+</defs>
+<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+<g transform="translate(-41.8 21.3) scale(1.04)">
+<defs>
+<linearGradient id="k" gradientUnits="userSpaceOnUse" x1="416.0" y1="444.3" x2="616.0" y2="790.7">
+<stop offset="0" stop-color="#5ab0ff"/>
+<stop offset="1" stop-color="#5ab0ff" stop-opacity=".28"/>
+</linearGradient>
+</defs>
+<path d="M353.1 480.6L478.9 408.0L796.9 704.6A198.6 61.6 0 1 1 410.3 728.4Z" fill="url(#k)"/>
+<ellipse cx="608.4" cy="724" rx="198.6" ry="61.6" fill="#f1f3f6" fill-opacity=".14" stroke="#f1f3f6" stroke-width="44"/>
+<path d="M350 180V330" stroke="#f1f3f6" stroke-width="46"/>
+<g transform="translate(350 330) rotate(-30) scale(1.1)">
+<path d="M-40 -106H40Q58 -106 62 -88L78 62Q80 84 58 84H-58Q-80 84 -78 62L-62 -88Q-58 -106 -40 -106Z" fill="#f1f3f6"/>
+<path d="M-66 120V104Q-66 98 -60 98H60Q66 98 66 104V120Z" fill="#c9e4ff"/>
+</g>
+<rect x="242" y="142" width="216" height="54" rx="14" fill="#f1f3f6"/>
+</g>
+</svg>
