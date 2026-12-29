@@ -148,6 +148,28 @@ def test_person_behind_a_name_is_followed(make: Make, video: VideoSource) -> Non
     assert operator.window.engine.status("B").person is not None
 
 
+def test_name_above_a_person_stands_for_the_person(make: Make, video: VideoSource) -> None:
+    operator = make(A, B)
+    person = replace(LEFT, top=0.4)  # Leaves room for the name above the box.
+    operator.detector = FakePersonDetector([person])
+    play(operator, video)
+    view = operator.window.video
+    operator.wait_for(lambda: len(view.persons) == 1)
+    operator.card("A").quick_button.click()
+    operator.click(0.3, 0.6)
+    operator.card("B").quick_button.click()
+    view.grab()
+    [name] = [rect for rect, name in view._tags if name == "A"]  # pyright: ignore[reportPrivateUsage]
+    x, y = view.to_picture(name.center())
+    assert view.person_at(x, y) is None
+    operator.point_at(x, y)
+    assert view.hovered == view.persons[0]
+    operator.click(x, y)
+    status = operator.window.engine.status
+    assert status("B").person == status("A").person is not None
+    assert operator.bar().name_label.text() == "B"
+
+
 def test_person_outside_the_area_cannot_be_followed(make: Make, video: VideoSource) -> None:
     operator = make(replace(A, area=((0.5, 0.2), (0.8, 0.2), (0.8, 0.8), (0.5, 0.8))))
     operator.detector = FakePersonDetector([LEFT])

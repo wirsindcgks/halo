@@ -434,18 +434,29 @@ def tag(operator: Operator, name: str) -> tuple[float, float]:
     return operator.window.video.to_picture(rect.center())
 
 
-def test_click_on_a_name_in_the_picture_selects_the_moving_head(make: Make) -> None:
+def test_name_of_another_moving_head_stands_for_its_position(make: Make) -> None:
     operator = make(A, B)
     at_position(operator, "A", 0.4)
     at_position(operator, "B", 0.7)
-    before = operator.window.engine.status("B").position
-    x, y = tag(operator, "A")
+    status = operator.window.engine.status
+    before = status("A").position
+    operator.click(*tag(operator, "A"))
+    assert operator.bar().name_label.text() == "B"
+    assert status("B").position == status("A").position == before
+    # Both names can be read, and the own one does not stand for it, so that it can be corrected.
+    assert tag(operator, "A") != tag(operator, "B")
+    x, y = tag(operator, "B")
     operator.click(x, y)
-    assert operator.bar().name_label.text() == "A"
-    assert operator.window.engine.status("B").position == before
-    # The name of the selected one is no button, so that its position can be corrected.
-    operator.click(x, y)
-    assert operator.window.engine.status("A").position == pytest.approx((x, y), abs=0.01)
+    assert status("B").position == pytest.approx((x, y), abs=0.01)
+
+
+def test_name_in_the_picture_never_selects(make: Make) -> None:
+    operator = make(A, B)
+    at_position(operator, "A", 0.4)
+    operator.card("B").select_button.click()  # Halo does not control B.
+    operator.click(*tag(operator, "A"))
+    assert operator.bar().name_label.text() == "B"
+    assert "Take control" in note(operator)
 
 
 def test_names_select_nothing_while_the_cards_are_arranged(make: Make) -> None:
@@ -474,7 +485,7 @@ def test_pointer_shows_what_a_click_does(make: Make) -> None:
     at_position(operator, "B", 0.75)
     assert shape(0.75, 0.7) == Qt.CursorShape.BitmapCursor
     assert operator.card("A").cursor().shape() == Qt.CursorShape.ArrowCursor
-    assert shape(*tag(operator, "A")) == Qt.CursorShape.PointingHandCursor
+    assert shape(*tag(operator, "A")) == Qt.CursorShape.BitmapCursor
     assert shape(*tag(operator, "B")) == Qt.CursorShape.BitmapCursor
     # The pointer has the name of the selected one, and none when nothing is selected.
     named = video.cursor().pixmap().toImage()
