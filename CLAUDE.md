@@ -19,6 +19,7 @@ pan, tilt, zoom and dimmer values and sends them via OSC to Lightkey or other li
 Run them in the worktree, after `uv sync` (`python -m uv` if `uv` is not on the PATH):
 
 - Start: `uv run python -m halo`
+- Start with a double click, for operators: `Halo.command` (macOS) and `Halo.bat` (Windows)
 - OSC monitor (test output without Lightkey): `uv run python -m halo.tools.osc_monitor --port 21600`
 - Simulated stage (takes the place of camera, Lightkey and moving heads):
   `uv run python -m halo.tools.stage`

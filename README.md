@@ -30,7 +30,10 @@ real moving heads, with Lightkey or on a stage.
 
 ## Start
 
-[Install Halo](docs/installation.md) first. In short, with Python 3.12 and
+Double-click `Halo.command` on macOS or `Halo.bat` on Windows; the first start installs everything. See
+[Installation](docs/installation.md) for what you need and for Linux.
+
+Or in a terminal, with Python 3.12 and
 [uv](https://docs.astral.sh/uv/), in the folder of Halo:
 
 ```
