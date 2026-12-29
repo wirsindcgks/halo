@@ -84,11 +84,11 @@ class AdvancedSettings:
     smoothing: float = 0.5
     """From 0 (a wash follows a person at once) to 1 (very calm, but slower)."""
 
-    lead_time: float = 0.2
+    lead_time: float = 0.3
     """How far ahead of a walking person a wash aims, in seconds. Makes up for the delay of the
     camera and of the moving head, which Halo cannot measure."""
 
-    loss_time: float = 1.0
+    loss_time: float = 1.5
     """A wash fades out when its person was not detected for longer than this, in seconds."""
 
     min_rate: float = 12.0

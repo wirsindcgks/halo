@@ -107,7 +107,7 @@ a list below the picture; to arrange them, make the window wider. "Release all" 
 At the top right, Halo says whether the detection is good or too slow. Point at it to see the detections
 per second and the hardware. A small window shows only the coloured dot, and the rate when it is too slow.
 
-When a person was not detected for longer than the loss time (1 s), or leaves the allowed area, the wash
+When a person was not detected for longer than the loss time (1.5 s), or leaves the allowed area, the wash
 fades out. Choose the person again to go on. When two people cross, the wash can end up on the wrong one:
 click the right person to correct it.
 
