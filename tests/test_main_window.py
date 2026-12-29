@@ -14,7 +14,7 @@ from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.interfaces import DetectorError, Frame, PersonDetector, VideoInput
 from halo.core.settings import AdvancedSettings, SourceKind, VideoSource, WashSettings
 from halo.ui import main_window
-from halo.ui.calibration_view import CalibrationView
+from halo.ui.calibration_view import SAVE_MS, CalibrationView
 from halo.ui.i18n import Translator
 from halo.ui.main_window import MainWindow
 
@@ -201,7 +201,7 @@ def test_calibration_is_opened_for_a_device_and_stored(
 
 
 @pytest.mark.parametrize("fails", [False, True])
-def test_taking_over_a_point_is_only_confirmed_when_it_is_saved(
+def test_values_of_a_point_are_only_confirmed_when_they_are_saved(
     make_window: MakeWindow, monkeypatch: pytest.MonkeyPatch, fails: bool
 ) -> None:
     window = make_window()
@@ -215,8 +215,9 @@ def test_taking_over_a_point_is_only_confirmed_when_it_is_saved(
             raise OSError("disk full")
 
         monkeypatch.setattr(ConfigStore, "save", fail)
-    calibration.take_button.click()
-    assert (calibration.take_button.text() == "Saved") is not fails
+    calibration.pan.setValue(3)
+    QTest.qWait(SAVE_MS + 200)
+    assert (calibration.saved.text() == "Saved") is not fails
     assert len(notices(window)) == int(fails)
 
 

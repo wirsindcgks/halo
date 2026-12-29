@@ -1,5 +1,5 @@
 """The calibration mode: maps points in the picture to pan, tilt and zoom of one moving head.
-It takes the place of the operation in the main window. The wash is on from the start."""
+It takes the place of the operation in the main window. The wash is on all the time."""
 
 from dataclasses import replace
 
@@ -26,9 +26,10 @@ from halo.ui.handle_view import GRAB_DISTANCE, HandleView
 from halo.ui.head_card import ShortLabel, colour_bar
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
-from halo.ui.theme import ACCENT, BORDER, BUTTON, CAUTION, DARK_TEXT, GOOD, LIGHT_ON
+from halo.ui.theme import ACCENT, CAUTION, GOOD
 from halo.ui.widgets import (
     MAX_WIDTH,
+    NumberDrag,
     heading,
     note,
     panel,
@@ -40,8 +41,10 @@ from halo.ui.widgets import (
 
 REPEAT_MS = 100
 """The values are repeated, because a single message can get lost."""
+SAVE_MS = 300
+"""The values of the selected point are saved when they have not changed for this time."""
 SAVED_MS = 1500
-"""How long the button confirms that the point is saved."""
+"""How long the calibration confirms that they are saved."""
 STEP = 1.0
 FINE_STEP = 0.1
 BUTTON_HEIGHT = 44
@@ -71,7 +74,10 @@ class CalibrationView(QWidget):
         self._selected: int | None = None
         self._draft: Area | None = None
         """The corners of an area being drawn. The old one stays valid until it is closed."""
-        self._taking = False
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.timeout.connect(self._save_values)
+        self._confirming = False
         self._saved_timer = QTimer(self)
         self._saved_timer.setSingleShot(True)
         self._saved_timer.timeout.connect(self._end_saved)
@@ -91,36 +97,27 @@ class CalibrationView(QWidget):
         self.edit_points.setChecked(True)
         self.edit_area.toggled.connect(self._change_mode)
 
-        self.drive = self._button("light_off", "calibration.drive")
-        self.drive.setCheckable(True)
-        self.drive.setStyleSheet(
-            f"QPushButton:checked {{ background: {BUTTON}; border-color: {BORDER};"
-            f" color: {LIGHT_ON}; }}"
-        )
-        self.drive.toggled.connect(self._switch)
         self._title = heading("")
+        self.saved = QLabel()
+        self.saved.setStyleSheet(f"color: {GOOD}")
+        title_row = QHBoxLayout()
+        title_row.addWidget(self._title, 1)
+        title_row.addWidget(self.saved)
         values = QGridLayout()
         values.setHorizontalSpacing(12)
         values.setVerticalSpacing(8)
         self.pan = self._value_row(values, 0, "pan", head.pan_range, 0.0)
         self.tilt = self._value_row(values, 1, "tilt", head.tilt_range, 0.0)
         self.zoom = self._value_row(values, 2, "zoom", head.zoom_range, sum(head.zoom_range) / 2)
-        self.take_button = self._button("check", "calibration.take")
-        set_property(self.take_button, "primary", True)
-        self.take_button.setIcon(icon("check", DARK_TEXT))
         for box in (self.pan, self.tilt, self.zoom):
-            box.valueChanged.connect(self._end_saved)
-        self.take_button.clicked.connect(self._take_over)
+            box.valueChanged.connect(self._take_values)
         self.delete_button = self._button("delete", "calibration.delete")
         set_property(self.delete_button, "quiet", True)
         self.delete_button.clicked.connect(self._delete_point)
         self._point_tip = note("")
         points_page, points = self._page()
-        points.addWidget(self.drive)
-        points.addSpacing(4)
-        points.addWidget(self._title)
+        points.addLayout(title_row)
         points.addLayout(values)
-        points.addWidget(self.take_button)
         points.addWidget(self.delete_button)
         points.addWidget(self._point_tip)
         points.addWidget(note(self._text("calibration.keys")))
@@ -197,7 +194,8 @@ class CalibrationView(QWidget):
         self._repeat.setInterval(REPEAT_MS)
         self._repeat.timeout.connect(self._send)
         self._show()
-        self.drive.setChecked(True)
+        self._repeat.start()
+        self._send()
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         """In a narrow window, the controls are below the picture."""
@@ -226,7 +224,12 @@ class CalibrationView(QWidget):
 
     def finish(self) -> None:
         """The wash goes dark, and the lighting software controls the moving head again."""
-        self.drive.setChecked(False)
+        if self._repeat.isActive():
+            self._repeat.stop()
+            self._send_values(0.0)
+            self._output.release(self._head.name)
+        if self._save_timer.isActive():
+            self._save_values()
         self.closed.emit()
 
     def _button(self, shape: str, key: str) -> QPushButton:
@@ -248,6 +251,7 @@ class CalibrationView(QWidget):
         self, grid: QGridLayout, row: int, key: str, limits: Range, start: float
     ) -> QDoubleSpinBox:
         slider, box = slider_box(*limits, start, "°")
+        NumberDrag(box)
         box.valueChanged.connect(self._send)
         grid.addWidget(QLabel(self._text(f"calibration.{key}")), row, 0)
         grid.addWidget(slider, row, 1)
@@ -258,19 +262,8 @@ class CalibrationView(QWidget):
         shortcut = QShortcut(keys, self)
         shortcut.activated.connect(lambda: box.setValue(box.value() + step))
 
-    def _switch(self, on: bool) -> None:
-        self.drive.setText(self._text("calibration.driving" if on else "calibration.drive"))
-        self.drive.setIcon(icon("light_on" if on else "light_off", checked=LIGHT_ON))
-        if on:
-            self._send()
-            self._repeat.start()
-        else:
-            self._repeat.stop()
-            self._send_values(0.0)
-            self._output.release(self._head.name)
-
     def _send(self) -> None:
-        if self.drive.isChecked():
+        if self._repeat.isActive():
             self._send_values(1.0)
 
     def _send_values(self, dimmer: float) -> None:
@@ -308,16 +301,18 @@ class CalibrationView(QWidget):
             self._change(area=(*area[: index + 1], (x, y), *area[index + 1 :]))
 
     def _press(self, index: int) -> None:
-        self._selected = index
         if not self.edit_area.isChecked():
+            self._selected = None  # The values are those of the new point, not changes of it.
             point = self._head.points[index]
             self.pan.setValue(point.pan)
             self.tilt.setValue(point.tilt)
             self.zoom.setValue(point.zoom)
         elif self._draft is not None and index == 0 and len(self._draft) >= MIN_CORNERS:
+            self._selected = index
             area, self._draft = self._draft, None
             self._change(area=area)
             return
+        self._selected = index
         self._show()
 
     def _move(self, index: int, x: float, y: float) -> None:
@@ -346,26 +341,33 @@ class CalibrationView(QWidget):
         else:
             self.finish()
 
-    def _take_over(self) -> None:
-        if self._selected is not None:
-            old = self._head.points[self._selected]
-            self._taking = True
-            self._replace_point(self._selected, self._point(old.x, old.y))
-            self._taking = False
+    def _take_values(self) -> None:
+        """The selected point always has the values of the wash."""
+        if self._selected is None or self.edit_area.isChecked():
+            return
+        points = list(self._head.points)
+        old = points[self._selected]
+        points[self._selected] = self._point(old.x, old.y)
+        self._head = replace(self._head, points=tuple(points))
+        self._show()
+        self._save_timer.start(SAVE_MS)
+
+    def _save_values(self) -> None:
+        self._save_timer.stop()
+        self._confirming = True
+        self.changed.emit(self._head)
+        self._confirming = False
 
     def show_saved(self) -> None:
-        """To be called when a change is saved. Only taking over values needs a confirmation:
-        the other changes are visible in the picture."""
-        if self._taking:
-            self.take_button.setText(self._text("calibration.saved"))
-            self.take_button.setStyleSheet(f"background: {GOOD}; border-color: {GOOD}")
+        """To be called when a change is saved. Only new values need a confirmation: the other
+        changes are visible in the picture."""
+        if self._confirming:
+            self.saved.setText(self._text("calibration.saved"))
             self._saved_timer.start(SAVED_MS)
 
     def _end_saved(self) -> None:
-        if self.take_button.styleSheet():
-            self._saved_timer.stop()
-            self.take_button.setText(self._text("calibration.take"))
-            self.take_button.setStyleSheet("")
+        self._saved_timer.stop()
+        self.saved.clear()
 
     def _delete_point(self) -> None:
         index, self._selected = self._selected, None
@@ -395,6 +397,7 @@ class CalibrationView(QWidget):
     def _change(
         self, points: tuple[CalibrationPoint, ...] | None = None, area: Area | None = None
     ) -> None:
+        self._save_timer.stop()  # This also saves the values.
         self._head = replace(
             self._head,
             points=self._head.points if points is None else points,
@@ -439,7 +442,6 @@ class CalibrationView(QWidget):
             tip = "tip_points" if selected is None else "tip_aim"
             self._point_tip.setText(self._text(f"calibration.{tip}"))
             count = self._text("calibration.enough", count=len(points))
-        self.take_button.setEnabled(selected is not None)
         self.delete_button.setEnabled(selected is not None)
         self.delete_corner_button.setEnabled(selected is not None)
         problem = self._problem()

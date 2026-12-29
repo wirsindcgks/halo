@@ -282,7 +282,7 @@ class MainWindow(QMainWindow):
         self._lock_setup(not self.engine.all_released)
         self.release_all_button.setEnabled(
             any(self.engine.status(head.name).engaged for head in self.config.heads)
-            or (self._calibration is not None and self._calibration.drive.isChecked())
+            or self._calibration is not None
         )
         self._show_detection()
         views: list[VideoView] = [self.video]
@@ -483,7 +483,7 @@ class MainWindow(QMainWindow):
     def _release_all(self) -> None:
         # The calibration moves the wash itself, without the engine.
         if self._calibration is not None:
-            self._calibration.drive.setChecked(False)
+            self._calibration.finish()
         self._operation.release_all()
 
     def _start_calibration(self, name: str, from_list: bool = False) -> None:

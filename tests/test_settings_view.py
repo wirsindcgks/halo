@@ -282,14 +282,9 @@ def test_calibration_from_the_menu_leads_back_to_the_picture(make: Make) -> None
 def test_every_way_out_of_the_calibration_switches_the_wash_off(make: Make, way: str) -> None:
     operator = make(A)
     window = operator.window
-    calibration = window.calibrate("A")
+    window.calibrate("A")
     operator.refresh()
     assert window.release_all_button.isEnabled()
-    calibration.drive.click()
-    operator.refresh()
-    assert not window.release_all_button.isEnabled()
-    calibration.drive.click()
-    operator.refresh()
     match way:
         case "release":
             window.release_all_button.click()
@@ -301,5 +296,5 @@ def test_every_way_out_of_the_calibration_switches_the_wash_off(make: Make, way:
             window.close()
     assert operator.output.sent[-1][1].dimmer == 0
     assert operator.output.released[-1] == "A"
-    assert (calibration_of(operator) is None) is (way != "release")
+    assert calibration_of(operator) is None
     assert (settings_of(operator) is not None) is (way == "camera")
