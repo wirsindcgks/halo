@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication
 
 from halo.config.store import ConfigStore
 from halo.ui.i18n import Translator, choose_language
-from halo.ui.icons import app_icon
+from halo.ui.icons import app_icon, set_app_icon_again
 from halo.ui.main_window import MainWindow
 from halo.ui.theme import apply_theme
 
@@ -25,4 +25,6 @@ def main() -> int:
     translator = Translator(choose_language(QLocale.system().uiLanguages()))
     window = MainWindow(translator, ConfigStore(Path(directory)))
     window.show()
+    if sys.platform == "win32":
+        set_app_icon_again(window)
     return app.exec()

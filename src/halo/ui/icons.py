@@ -4,9 +4,10 @@ import sys
 from functools import cache
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QRectF, Qt
+from PySide6.QtCore import QByteArray, QRectF, Qt, QTimer
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QWidget
 
 from halo.ui.theme import DARK_TEXT, DISABLED, TEXT
 
@@ -105,3 +106,12 @@ def app_icon() -> QIcon:
         painter.end()
         result.addPixmap(pixmap)
     return result
+
+
+def set_app_icon_again(window: QWidget, delay: int = 1000) -> None:
+    """Set the icon of the program once more, `delay` milliseconds after the start.
+
+    The taskbar of Windows asks a new window for its icon. If the window is too busy to answer, the
+    taskbar shows a substitute until the icon is set again.
+    """
+    QTimer.singleShot(delay, window, lambda: window.setWindowIcon(app_icon()))
