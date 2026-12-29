@@ -14,38 +14,14 @@ pan, tilt, zoom and dimmer values and sends them via OSC to Lightkey or other li
 - Security policy: SECURITY.md
 - Languages: Python
 
-## Commands
+## Development
 
-Run them in the worktree, after `uv sync` (`python -m uv` if `uv` is not on the PATH):
+These files are for all developers and are not repeated here:
 
-- Start: `uv run python -m halo`
-- OSC monitor (test output without Lightkey): `uv run python -m halo.tools.osc_monitor --port 21600`
-- Simulated stage (takes the place of camera, Lightkey and moving heads):
-  `uv run python -m halo.tools.stage`
-- Unit tests: `uv run python -m pytest`; the test of OpenVINO needs `uv sync --extra openvino`,
-  the one of DirectML `--extra amd` and an AMD graphics card on Windows 11.
-  The tests that draw the simulated stage are skipped without a screen; `QT_QPA_PLATFORM=windows` runs
-  them on Windows.
-- Type check: `uv run python -m pyright`
-- Linter: `uv run ruff check` and `uv run ruff format --check`
+- Setup, commands and checks: @CONTRIBUTING.md
+- Data flow, threads, packages and interfaces: @docs/architecture.md
 
-Windows with Smart App Control blocks unsigned programs, such as the Python builds uv downloads and the
-start programs in `.venv/Scripts`. Install Python 3.12 from python.org and use the `python -m` forms.
-
-## Package layout (`src/halo/`)
-
-- `core/`: interfaces and control logic (calibration, allowed area, smoothing, fades). No Qt, camera,
-  detection or network code, and NumPy as the only third-party package; `tests/test_architecture.py`
-  checks this. `interfaces.py` has the interfaces of the input, detection and output modules.
-- `inputs/`: video input modules
-- `detection/`: person detection. Only this package may depend on Ultralytics (AGPL-3.0), so that the
-  model can be replaced later.
-- `tracking/`: identity of persons across frames
-- `outputs/`: light output modules and OSC profiles
-- `config/`: YAML configuration
-- `ui/`: PySide6 user interface; all texts in `ui/translations/en.json` and `de.json`
-- `tools/`: helper programs; `tools/stage/` is the simulated stage. `geometry.py` and `simulation.py` there
-  work without a window and are the base for automatic end-to-end tests.
+In a new worktree, run `uv sync` first.
 
 ## Project rules
 

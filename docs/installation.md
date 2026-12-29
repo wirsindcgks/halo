@@ -1,5 +1,7 @@
 # Installation
 
+On Windows and macOS, a [double click](#start-with-a-double-click) installs and starts Halo.
+
 Halo runs from its source code; there is no installer yet. You need Python 3.12,
 [Git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/getting-started/installation/), which
 installs everything else into the folder of Halo.
@@ -9,6 +11,25 @@ clone. `-b develop` in the commands below gets the current state, because there 
 
 These steps follow from the automatic tests on all three systems and from use on Windows 11. They have
 not been tried on freshly installed systems yet.
+
+## Start with a double click
+
+Get the folder of Halo onto the computer, either with `git clone` as below or by copying it. When you copy it
+from another computer, leave out the folders `.venv` and `.worktrees`. Then double-click in the folder:
+
+- **macOS:** `Halo.command`. You need an Apple chip and macOS 15 or newer. Python and uv are installed
+  automatically.
+- **Windows:** `Halo.bat`. Install Python 3.12 from [python.org](https://www.python.org/downloads/) first.
+
+The first start needs internet and takes several minutes. Later starts only install what has changed, and
+also work without internet. The window with the messages stays open while Halo runs; closing it ends Halo.
+
+If macOS blocks the file, open System Settings > Privacy & Security and click "Open Anyway". If macOS says that
+you do not have the access privileges, type `chmod +x ` in the Terminal, drag the file into the window and
+press Enter.
+
+With PyTorch for an NVIDIA card on Windows, use the command [below](#faster-person-detection) instead: the
+start file would install the usual version again.
 
 ## Windows
 

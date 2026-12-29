@@ -14,11 +14,21 @@ Halo stores them in the configuration file as plain text.
 Click **Moving heads** and then **Add**. A click on a moving head in the list opens it. Nothing changes before
 you click **Save**. For Lightkey, see [Set up Lightkey](lightkey.md).
 
+![The settings of the moving head W1](images/moving-head.png)
+
+**Invert pan** and **Invert tilt** turn the direction of the movement around: Halo then sends -30° instead of
+30°. Leave both off at first. Switch one on when the moving head turns the other way than in your lighting
+software for the same angle, or when you want the arrow keys to move the wash the other way while you
+calibrate. The wash hits its target either way, if you calibrate with the setting you keep. After a change,
+the old calibration points are wrong: calibrate the moving head again.
+
 ## 3. Calibrate each moving head
 
 Click **Calibrate** and choose the moving head. Halo learns here which pan, tilt and zoom belong to a
 position in the picture. The calibration takes the place of the picture until you click "Done". "Release all"
 also switches its wash off.
+
+![Calibration: the wash lights the person at point 2](images/calibrate-points.png)
 
 1. In **Points**, click "Switch the wash on". From now on, the moving head is lit and moves.
 2. Let a person stand on the stage and click them in the picture, at chest height. This sets a point.
@@ -28,6 +38,8 @@ also switches its wash off.
    its edges and never all but one on a line.
 5. In **Area**, click the corners of the allowed area in order, and the first one again to close it. Any
    shape is possible. The wash never leaves this area. Without an area, the whole picture is allowed.
+
+![Calibration: the allowed area with its corners](images/calibrate-area.png)
 
 Halo calculates the perspective of the stage from the points, and at each point the wash does exactly what
 you have set. So aim carefully rather than often: more points only help when the wash misses somewhere. Set
@@ -41,6 +53,8 @@ stays valid until the new one is closed.
 
 Each moving head has a card on the picture, which says what it does. Two clicks light someone: "Take
 control" on the card, then the person or the position in the picture.
+
+![W1 follows a person, W2 lights a position](images/operate.png)
 
 The bar below the picture belongs to the selected moving head. Taking control selects it; to select another
 one, click its name. The number keys take and release control. The last line of the bar says what to do next.
@@ -104,7 +118,8 @@ the light comes on sooner, and after long ones not too early.
 1. Find out how long the moving head needs for its full pan range and for its full tilt range. Some manuals
    say so. Otherwise move it from one end to the other in the lighting software, without a fade, and
    measure the time with a stopwatch. Measure three times and use the longest time.
-2. Enter both times under **Moving heads**. Without them, the fixed waiting time applies.
+2. Enter both under **Moving heads** as **Travel time over the full range**. Without them, the fixed waiting
+   time applies.
 3. Try short and long moves. If the light comes on too early, raise the **reserve** in the settings of the
    moving head. It covers accelerating, braking and zooming, 0.5 s by default.
 
@@ -119,6 +134,51 @@ The settings take the place of the picture; the arrow at the top left leads back
 20 detections per second or more are good. Below 12, a warning appears at the top right: choose
 a smaller model or a lower resolution then. A larger model mixes up fewer people, if the computer is fast
 enough for it.
+
+## If something does not work
+
+If the camera and the calibration are fine but the moving head does not react, see
+[If nothing moves](lightkey.md#if-nothing-moves).
+
+### Camera
+
+- **"No picture from …":** Halo keeps trying to connect. Check the address under **Camera**, and that the
+  computer is in the same network as the camera. If another program, such as VLC, does not show the address
+  either, the cause is not Halo. On a Mac, Halo needs the
+  [permission of the system](installation.md#macos).
+- **A camera on the computer does not work:** close other programs that use it, and try another **Number of
+  the camera**. The first one is 0.
+- **"The picture is frozen":** the camera is connected but delivers nothing new. Check its cable and its
+  network; Halo goes on by itself when pictures arrive again.
+
+### Person detection
+
+Positions can always be used, also while the detection does not work.
+
+- **"The person detection is starting…":** this takes up to half a minute, and longer the first time.
+- **"The person detection does not work":** the message says why. The first start needs internet to download
+  the model, and so does every model you choose for the first time. Start Halo again after that.
+- **"The person detection runs on the CPU":** the chosen hardware does not work. See
+  [Faster person detection](installation.md#faster-person-detection).
+- **"Detection slow":** see [Adjust the detection](#5-adjust-the-detection).
+- **A person has no box:** choose a higher resolution or a larger model, and more light on the stage if
+  possible. A camera high above the stage makes it harder, see
+  [Detection from above](simulation.md#detection-from-above).
+- **The wash trembles or lags behind:** more **Smoothing** makes it calmer, less makes it faster.
+
+### Calibration
+
+- **"Moving heads" and "Calibrate" are grey:** click "Release all" first. "Calibrate" also needs a moving head.
+- **"Not calibrated" on the card:** the points cannot be used yet. The calibration says why, for example
+  because there are fewer than 4 or all are on one line.
+- **The pan values are more than 360° apart:** the moving head reached some points by turning the other way
+  round. Aim at these points again, so that all pan values are within one turn.
+- **The wash misses everywhere:** the camera or the moving head was moved, or the pan or tilt was inverted.
+  Calibrate again.
+- **The wash misses only in one place:** set another point there.
+- **The wash hits positions but misses persons:** the points were set at the feet or the floor. Click and aim
+  at chest height.
+- **"Outside the allowed area":** change the area in **Area**.
 
 ## Files
 
