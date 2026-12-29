@@ -281,6 +281,10 @@ class CalibrationView(QWidget):
 
     def _add(self, x: float, y: float) -> None:
         if not self.edit_area.isChecked():
+            try:
+                self._aim(*Interpolator(self._head.points, self._head)(x, y))
+            except CalibrationError:
+                pass  # The points are not enough yet, so the wash stays where it is.
             self._selected = len(self._head.points)
             self._change(points=(*self._head.points, self._point(x, y)))
         elif self._draft is not None:
@@ -302,11 +306,8 @@ class CalibrationView(QWidget):
 
     def _press(self, index: int) -> None:
         if not self.edit_area.isChecked():
-            self._selected = None  # The values are those of the new point, not changes of it.
             point = self._head.points[index]
-            self.pan.setValue(point.pan)
-            self.tilt.setValue(point.tilt)
-            self.zoom.setValue(point.zoom)
+            self._aim(point.pan, point.tilt, point.zoom)
         elif self._draft is not None and index == 0 and len(self._draft) >= MIN_CORNERS:
             self._selected = index
             area, self._draft = self._draft, None
@@ -314,6 +315,13 @@ class CalibrationView(QWidget):
             return
         self._selected = index
         self._show()
+
+    def _aim(self, pan: float, tilt: float, zoom: float) -> None:
+        """Move the wash to another point, without changing the one selected until now."""
+        self._selected = None
+        self.pan.setValue(pan)
+        self.tilt.setValue(tilt)
+        self.zoom.setValue(zoom)
 
     def _move(self, index: int, x: float, y: float) -> None:
         if not self.edit_area.isChecked():

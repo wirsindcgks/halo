@@ -39,7 +39,8 @@ wash off.
    values over by itself and shows "Saved" for a moment.
 3. Repeat this for 6 points; 4 are the minimum. Spread them freely over the stage, the outer ones close to
    its edges and never all but one on a line. Always click first and aim then: as long as a point is
-   selected, every movement of the wash changes it.
+   selected, every movement of the wash changes it. As soon as the points are enough, the wash moves to each
+   new point by itself, with the values calculated from the others, and you only correct them.
 4. In **Area**, click the corners of the allowed area in order, and the first one again to close it. Any
    shape is possible. The wash never leaves this area. Without an area, the whole picture is allowed.
 

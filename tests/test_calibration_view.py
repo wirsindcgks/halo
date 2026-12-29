@@ -6,6 +6,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDoubleSpinBox
 
 from halo.core.area import Area
+from halo.core.calibration import Interpolator
 from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.interfaces import Frame, LightValues
 from halo.ui import calibration_view
@@ -47,13 +48,31 @@ def setup(qapp: QApplication) -> Setup:
     return Setup()
 
 
-def test_click_sets_a_point_with_the_current_values(setup: Setup) -> None:
+def test_first_points_start_with_the_current_values(setup: Setup) -> None:
     setup.window.pan.setValue(42.5)
     setup.click(0.75, 0.25)
     assert setup.points[0] == POINT
     new = setup.points[1]
     assert (new.x, new.y) == pytest.approx((0.75, 0.25), abs=0.01)
     assert new.pan == 42.5
+
+
+def test_new_point_starts_with_the_interpolated_values(qapp: QApplication) -> None:
+    corners = ((0.1, 0.1, -20, 40), (0.9, 0.1, 20, 40), (0.9, 0.9, 30, 20), (0.1, 0.9, -30, 20))
+    points = tuple(CalibrationPoint(x, y, pan, tilt, 20) for x, y, pan, tilt in corners)
+    head = MovingHead("A", points=points)
+    setup = Setup(head)
+    setup.click(0.1, 0.1)
+    setup.click(0.6, 0.4)
+    assert setup.points[:4] == points
+    new = setup.points[4]
+    expected = Interpolator(points, head)(new.x, new.y)
+    assert (new.pan, new.tilt, new.zoom) == pytest.approx(expected, abs=0.051)
+    # The wash goes there at once.
+    assert setup.output.sent[-1] == ("A", LightValues(new.pan, new.tilt, new.zoom, 1))
+    setup.window.tilt.setValue(5)
+    setup.window.finish()
+    assert (setup.points[4].pan, setup.points[4].tilt) == (new.pan, 5)
 
 
 def test_click_on_a_point_selects_it_and_shows_its_values(setup: Setup) -> None:
