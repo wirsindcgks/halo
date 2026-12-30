@@ -18,7 +18,7 @@ from halo.core.devices import Addresses, InvalidDevice, MovingHead, Range
 from halo.outputs.profile import OscProfile
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
-from halo.ui.widgets import Switch, heading, note, setting, side_by_side
+from halo.ui.widgets import Switch, WheelBlocker, heading, note, setting, side_by_side
 
 ADDRESSES = tuple(f.name for f in fields(Addresses))
 MAX_TIME = 60.0
@@ -28,6 +28,9 @@ class HeadForm(QWidget):
     """The OSC addresses are on a page of their own, because only few people change them."""
 
     addresses_wanted = Signal()
+    changed = Signal()
+    changing = Signal()
+    """A number, which may still change further."""
 
     def __init__(
         self,
@@ -111,6 +114,18 @@ class HeadForm(QWidget):
         self._filled_in = self._template()
         self.name.textChanged.connect(self._fill_in)
         self.profile.currentTextChanged.connect(self._fill_in)
+        self.mark_saved()
+        for edit in (self.name, *self.addresses.values()):
+            edit.editingFinished.connect(self.changed)
+        for box in (*sum(self.ranges.values(), ()), *self.times.values()):
+            box.valueChanged.connect(self.changing)
+        for switch in (self.invert_pan, self.invert_tilt):
+            switch.toggled.connect(self.changed)
+        for choice in (self.profile, self.dimmer):
+            choice.currentIndexChanged.connect(self.changed)
+        WheelBlocker(self)
+
+    def mark_saved(self) -> None:
         self._start = self._values()
 
     @property

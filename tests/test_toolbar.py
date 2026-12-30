@@ -66,19 +66,13 @@ def test_button_of_the_current_page_is_highlighted(make: Make) -> None:
     assert current(operator) == ["Live"]
 
 
-@pytest.mark.parametrize(("answer", "page"), [(None, "Camera"), (False, "Live")])
-def test_live_asks_about_unsaved_changes(
-    make: Make, monkeypatch: pytest.MonkeyPatch, answer: bool | None, page: str
-) -> None:
+def test_live_saves_what_is_still_open(make: Make) -> None:
     operator = make(A)
     operator.window.source_action.trigger()
-    view = settings_of(operator)
-    view.source.show_source(VideoSource(SourceKind.RTSP, "rtsp://camera/1"))
-    view.source.rtsp.setText("rtsp://camera/2")
-    monkeypatch.setattr(view, "ask_to_save", returning(answer))
+    settings_of(operator).advanced.loss_time.setValue(4)
     operator.window.live_action.trigger()
-    assert current(operator) == [page]
-    view.closed.emit()  # Otherwise closing the window would ask, too.
+    assert current(operator) == ["Live"]
+    assert operator.window.config.advanced.loss_time == 4
 
 
 def test_live_ends_the_calibration(make: Make) -> None:
@@ -166,23 +160,17 @@ def test_opened_configuration_is_shown_on_the_page(
     assert len(view.rows) == 1
 
 
-@pytest.mark.parametrize(("answer", "asked"), [(None, 0), (True, 1)])
-def test_unsaved_changes_come_first(
-    make: Make, monkeypatch: pytest.MonkeyPatch, answer: bool | None, asked: int
-) -> None:
+def test_open_changes_are_saved_first(make: Make, monkeypatch: pytest.MonkeyPatch) -> None:
     operator = make(A)
     operator.window.source_action.trigger()
     view = settings_of(operator)
-    view.source.show_source(VideoSource(SourceKind.RTSP, "rtsp://camera/1"))
-    view.source.rtsp.setText("rtsp://camera/2")
-    monkeypatch.setattr(view, "ask_to_save", returning(answer))
-    dialogs: list[str] = []
+    view.advanced.loss_time.setValue(4)
+    dialogs: list[float] = []
 
     def dialog(*args: object) -> tuple[str, str]:
-        dialogs.append(operator.window.config.video.address)
+        dialogs.append(operator.window.config.advanced.loss_time)
         return "", ""
 
     monkeypatch.setattr(QFileDialog, "getSaveFileName", dialog)
     view.save_as_button.click()
-    assert dialogs == ["rtsp://camera/2"] * asked
-    view.closed.emit()  # Otherwise closing the window would ask, too.
+    assert dialogs == [4]

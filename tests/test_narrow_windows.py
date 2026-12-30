@@ -153,7 +153,7 @@ def test_settings_can_be_narrow(qapp: QApplication) -> None:
     qapp.processEvents()
     form = settings.window.form
     assert form is not None
-    for part in (form.name, form.address_button, settings.window.save_button):
+    for part in (form.name, form.address_button, settings.window.delete_button):
         assert place(part).left() >= 0 and place(part).right() < settings.window.width()
     assert settings.window.delete_button.accessibleName()
 
@@ -164,8 +164,6 @@ def test_controls_of_the_calibration_are_below_the_picture(qapp: QApplication) -
     qapp.processEvents()
     assert window.width() == 480
     assert place(window.pan).top() > place(window.view).bottom()
-    assert place(window.done_button).bottom() < place(window.edit_points).top()
     window.resize(1000, 700)
     qapp.processEvents()
     assert place(window.pan).left() > place(window.view).right()
-    assert place(window.done_button).top() > place(window.pan).bottom()
