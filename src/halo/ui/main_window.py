@@ -78,8 +78,10 @@ class MainWindow(QMainWindow):
         store: ConfigStore,
         make_output: Callable[[Mapping[str, OscProfile]], LightOutput] = _osc_output,
         make_detector: Callable[[AdvancedSettings, Path], PersonDetector] = YoloDetector,
+        prepare_detection: Callable[[], None] = lambda: None,
         recordings: Path | None = None,
     ) -> None:
+        """`prepare_detection` runs in the thread of the detection, before there is a picture."""
         super().__init__()
         self._translator = translator
         self._text = translator.text
@@ -126,7 +128,9 @@ class MainWindow(QMainWindow):
         self._tracker = Tracker()
         self._advanced: AdvancedSettings = self.config.advanced
         self._slow_since: float | None = None
-        self._worker = DetectionWorker(self._load_detector, self._take_persons, self._find_missing)
+        self._worker = DetectionWorker(
+            self._load_detector, self._take_persons, self._find_missing, prepare_detection
+        )
         self._calibration: CalibrationView | None = None
         self._choose_after = False
         """The calibration was started on the page for it, and leads back there."""

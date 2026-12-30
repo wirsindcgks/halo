@@ -1,5 +1,6 @@
 import importlib.util
 import os
+import subprocess
 import sys
 from dataclasses import astuple, replace
 from pathlib import Path
@@ -53,6 +54,24 @@ def test_model_is_downloaded_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert path.read_bytes() == b"weights"
     monkeypatch.setattr(yolo, "urlopen", refuse)
     assert yolo.find_model(ModelSize.NANO, tmp_path / "models") == path
+
+
+def test_libraries_are_loaded_without_a_model_and_without_network() -> None:
+    # In a new process, because the other tests have already loaded them in this one.
+    code = """
+import socket, sys
+from halo.detection.yolo import load_libraries
+
+def refuse(*args):
+    raise OSError("no network")
+
+socket.socket.connect = refuse
+assert "torch" not in sys.modules
+load_libraries()
+assert {"torch", "ultralytics.models.yolo.model"} <= sys.modules.keys()
+"""
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=180)
+    assert done.returncode == 0, done.stderr
 
 
 def test_broken_model_is_a_clear_error(tmp_path: Path) -> None:

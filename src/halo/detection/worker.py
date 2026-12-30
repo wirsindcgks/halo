@@ -17,7 +17,7 @@ class WorkerState(Enum):
     WAITING = auto()
     """No picture yet."""
     LOADING = auto()
-    """The model is being loaded."""
+    """The libraries or the model are being loaded."""
     RUNNING = auto()
     FAILED = auto()
     """`problem` says why."""
@@ -32,10 +32,13 @@ class DetectionWorker:
         load: Callable[[], PersonDetector],
         on_result: Callable[[Frame, list[Detection]], None],
         missing: Callable[[list[Detection], float], list[Detection]] = lambda found, now: [],
+        prepare: Callable[[], None] = lambda: None,
     ) -> None:
         """`missing` gets the persons found in a frame and its time stamp, and returns the places
-        where the detector has to look closer."""
+        where the detector has to look closer. `prepare` runs at once, without waiting for a
+        picture, and does what makes `load` faster."""
         self._load = load
+        self._prepare = prepare
         self._missing = missing
         self._on_result = on_result
         self._reader: FrameReader | None = None
@@ -71,6 +74,12 @@ class DetectionWorker:
         self._thread.join(timeout=1)
 
     def _run(self) -> None:
+        self._state = WorkerState.LOADING
+        try:
+            self._prepare()
+        except Exception:  # `load` needs the same and reports the problem.
+            pass
+        self._state = WorkerState.WAITING
         loaded = None
         last: Frame | None = None
         while not self._closing:

@@ -8,6 +8,7 @@ from PySide6.QtCore import QLocale, QStandardPaths
 from PySide6.QtWidgets import QApplication
 
 from halo.config.store import ConfigStore
+from halo.detection.yolo import load_libraries
 from halo.ui.i18n import Translator, choose_language
 from halo.ui.icons import app_icon, set_app_icon_again
 from halo.ui.main_window import MainWindow
@@ -23,7 +24,8 @@ def main() -> int:
     apply_theme(app)
     directory = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppConfigLocation)
     translator = Translator(choose_language(QLocale.system().uiLanguages()))
-    window = MainWindow(translator, ConfigStore(Path(directory)))
+    store = ConfigStore(Path(directory))
+    window = MainWindow(translator, store, prepare_detection=load_libraries)
     window.show()
     if sys.platform == "win32":
         set_app_icon_again(window)

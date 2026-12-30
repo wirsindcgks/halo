@@ -1,3 +1,4 @@
+import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -51,6 +52,18 @@ def make_window(qapp: QApplication, tmp_path: Path) -> Iterator[MakeWindow]:
     yield make
     for window in windows:
         window.close()
+
+
+def test_detection_is_prepared_without_a_camera(qapp: QApplication, tmp_path: Path) -> None:
+    prepared = threading.Event()
+    window = MainWindow(
+        Translator("en"),
+        ConfigStore(tmp_path),
+        make_detector=no_detector,
+        prepare_detection=prepared.set,
+    )
+    assert prepared.wait(3)
+    window.close()
 
 
 def notices(window: MainWindow) -> list[str]:
