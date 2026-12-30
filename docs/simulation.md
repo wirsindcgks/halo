@@ -29,8 +29,8 @@ not run directly.
    uv run python -m halo
    ```
 
-5. In Halo, choose "Open configuration" in the menu at the top left and open `my-stage.yaml` in your user
-   folder. Halo opens it again by itself at the next start.
+5. In Halo, click **Camera**, then "Open configuration" at the bottom of the page, and open
+   `my-stage.yaml` in your user folder. Halo opens it again by itself at the next start.
 6. The picture of the simulated camera appears. Take control of W1 and choose a position or a person, as described
    in [Set up and use Halo](usage.md#4-operate). The light shows in the window of the stage and in Halo.
 

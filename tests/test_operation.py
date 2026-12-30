@@ -353,11 +353,10 @@ def test_moving_head_that_cannot_be_used_says_why(make: Make, head: MovingHead, 
 def test_setup_is_locked_while_a_moving_head_is_engaged(make: Make) -> None:
     operator = make(A)
     window = operator.window
-    locked = (window.heads_action, window.open_action, window.calibration_menu)
-    assert all(entry.isEnabled() for entry in locked)
+    assert window.heads_action.isEnabled()
     take_over(operator, "A")
     operator.refresh()
-    assert not any(entry.isEnabled() for entry in locked)
+    assert not window.heads_action.isEnabled() and "Release" in window.heads_action.toolTip()
 
 
 def test_buttons_are_large_enough_for_a_finger(make: Make) -> None:

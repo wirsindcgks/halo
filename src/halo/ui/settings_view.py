@@ -4,24 +4,19 @@ from collections.abc import Callable, Mapping
 from enum import Enum, auto
 from functools import partial
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, SignalInstance
 from PySide6.QtGui import (
-    QColor,
     QIcon,
     QKeyEvent,
     QMouseEvent,
-    QPainter,
-    QPaintEvent,
     QResizeEvent,
 )
 from PySide6.QtWidgets import (
-    QBoxLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
     QMessageBox,
     QPushButton,
-    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -37,8 +32,8 @@ from halo.ui.head_form import HeadForm
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
 from halo.ui.source_form import SourceForm
-from halo.ui.theme import ACCENT, CAUTION, DARK_TEXT, GOOD, HEAD_COLOURS, WARNING
-from halo.ui.widgets import MAX_WIDTH, heading, note, scrolling, set_property
+from halo.ui.theme import CAUTION, DARK_TEXT, GOOD, HEAD_COLOURS, WARNING
+from halo.ui.widgets import heading, note, scrolling, set_property
 
 BUTTON_HEIGHT = 44
 
@@ -51,25 +46,10 @@ class Page(Enum):
     ADDRESSES = auto()
 
 
-SIDE_WIDTH = 232
-NARROW = 760
+NARROW = 528
 CONTENT_WIDTH = 960
 """In a wide window, longer rows would be hard to read."""
 SHORT_NAME = 22
-
-
-class NavigationButton(QPushButton):
-    """The current one has a straight mark on its left."""
-
-    def __init__(self, shape: str, text: str) -> None:
-        super().__init__(icon(shape), text)
-        set_property(self, "navigation", True)
-        self.setMinimumHeight(BUTTON_HEIGHT)
-
-    def paintEvent(self, event: QPaintEvent) -> None:
-        super().paintEvent(event)
-        if self.property("current"):
-            QPainter(self).fillRect(3, (self.height() - 18) // 2, 3, 18, QColor(ACCENT))
 
 
 class HeadRow(QFrame):
@@ -135,6 +115,9 @@ class SettingsView(QWidget):
 
     closed = Signal()
     """Back to the picture."""
+    open_wanted = Signal()
+    """Open another configuration. Nothing here is unsaved then."""
+    save_as_wanted = Signal()
     calibrate_wanted = Signal(str)
 
     camera_saved = Signal(object, object)
@@ -161,44 +144,6 @@ class SettingsView(QWidget):
         self._form: HeadForm | None = None
         self._form_pages: tuple[QWidget, ...] = ()
         self.setMinimumSize(400, 460)
-
-        leave = self._text("settings.leave")
-        self.back_button = QPushButton(icon("previous"), leave)
-        self.back_button.setToolTip(leave)
-        self.back_button.setAccessibleName(leave)
-        set_property(self.back_button, "navigation", True)
-        self.back_button.clicked.connect(self.leave)
-
-        self.camera_button = NavigationButton("camera", self._text("settings.camera"))
-        self.heads_button = NavigationButton("head", self._text("menu.heads"))
-        self.camera_button.clicked.connect(partial(self.go, Page.CAMERA))
-        self.heads_button.clicked.connect(partial(self.go, Page.HEADS))
-        navigation = QVBoxLayout()
-        navigation.setContentsMargins(12, 20, 12, 12)
-        navigation.setSpacing(4)
-        title = heading(self._text("settings.title"))
-        title.setContentsMargins(12, 12, 0, 12)
-        title.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
-        self._top = QBoxLayout(QBoxLayout.Direction.TopToBottom)
-        self._top.setSpacing(4)
-        self._top.addWidget(self.back_button)
-        self._top.addWidget(title)
-        self._buttons = QBoxLayout(QBoxLayout.Direction.TopToBottom)
-        self._buttons.setSpacing(4)
-        self._buttons.addWidget(self.camera_button)
-        self._buttons.addWidget(self.heads_button)
-        self._top.addLayout(self._buttons, 1)
-        navigation.addLayout(self._top)
-        self._locked_note = note(self._text("menu.locked"))
-        self._locked_note.setContentsMargins(12, 4, 0, 0)
-        navigation.addWidget(self._locked_note)
-        self.set_locked(locked)
-        navigation.addStretch(1)
-        self._navigation = navigation
-        self._navigation_title = title
-        self._side = QWidget()
-        self._side.setFixedWidth(SIDE_WIDTH)
-        self._side.setLayout(navigation)
 
         self._path = QHBoxLayout()
         self._path.setSpacing(4)
@@ -229,6 +174,18 @@ class SettingsView(QWidget):
         rows.addSpacing(14)
         rows.addWidget(heading(self._text("advanced.title")))
         rows.addWidget(self.advanced)
+        rows.addSpacing(14)
+        rows.addWidget(heading(self._text("settings.configuration")))
+        self.locked_note = note(self._text("menu.locked"))
+        rows.addWidget(self.locked_note)
+        self.open_button = QPushButton(icon("folder"), self._text("menu.open"))
+        self.open_button.clicked.connect(partial(self._leave_to, self.open_wanted))
+        self.save_as_button = QPushButton(icon("save"), self._text("menu.save_as"))
+        self.save_as_button.clicked.connect(partial(self._leave_to, self.save_as_wanted))
+        for button in (self.open_button, self.save_as_button):
+            button.setMinimumHeight(BUTTON_HEIGHT)
+            rows.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.set_locked(locked)
         rows.addStretch()
         self._list = QWidget()
         self.rows: list[HeadRow] = []
@@ -264,15 +221,10 @@ class SettingsView(QWidget):
             button.setMinimumHeight(BUTTON_HEIGHT)
 
         self._foot_row = foot_row
-        self._middle = middle = QBoxLayout(QBoxLayout.Direction.LeftToRight)
-        middle.setSpacing(0)
-        middle.addWidget(self._side)
+        middle = QHBoxLayout()
         column = QWidget()
         column.setMaximumWidth(CONTENT_WIDTH)
-        rows = QVBoxLayout(column)
-        rows.setContentsMargins(0, 0, 0, 0)
-        rows.setSpacing(0)
-        rows.addLayout(body, 1)
+        column.setLayout(body)
         middle.addWidget(column, 1)
         middle.addStretch()
         layout = QVBoxLayout(self)
@@ -287,25 +239,14 @@ class SettingsView(QWidget):
         self._show(page if page is Page.CAMERA or not locked else Page.CAMERA)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
-        """In a narrow window, the pages are chosen above and not beside the settings."""
+        """In a narrow window, some buttons show only their icons."""
         super().resizeEvent(event)
         narrow = self.width() < NARROW
-        side = 12 if narrow else 32
-        beside = 0 if narrow else max(0, self.width() - SIDE_WIDTH - CONTENT_WIDTH)
-        self._foot_row.setContentsMargins(side, 12, beside + side, 12)
+        side = 12 if narrow else 24
+        self._foot_row.setContentsMargins(side, 12, max(0, self.width() - CONTENT_WIDTH) + side, 12)
         if narrow == self._is_narrow:
             return
         self._is_narrow = narrow
-        across, down = QBoxLayout.Direction.LeftToRight, QBoxLayout.Direction.TopToBottom
-        self._middle.setDirection(down if narrow else across)
-        self._top.setDirection(across if narrow else down)
-        self._buttons.setDirection(across if narrow else down)
-        self.back_button.setText("" if narrow else self._text("settings.leave"))
-        self.back_button.setMaximumWidth(BUTTON_HEIGHT if narrow else MAX_WIDTH)
-        self._navigation_title.setHidden(narrow)
-        self._navigation.setContentsMargins(12, 12 if narrow else 20, 12, 0 if narrow else 12)
-        self._side.setMinimumWidth(0 if narrow else SIDE_WIDTH)
-        self._side.setMaximumWidth(MAX_WIDTH if narrow else SIDE_WIDTH)
         self._body.setContentsMargins(*((12, 8, 4, 0) if narrow else (20, 16, 24, 0)))
         self._show_path(self._page)
         for row in self.rows:
@@ -324,8 +265,8 @@ class SettingsView(QWidget):
 
     def set_locked(self, locked: bool) -> None:
         """Can change while the settings are open: released washes still fade out for a while."""
-        self.heads_button.setEnabled(not locked)
-        self._locked_note.setVisible(locked)
+        self.open_button.setEnabled(not locked)
+        self.locked_note.setVisible(locked)
 
     def open_head(self, index: int | None) -> None:
         """Edit a moving head, or create one."""
@@ -384,6 +325,10 @@ class SettingsView(QWidget):
             return False
         self.closed.emit()
         return True
+
+    def _leave_to(self, wanted: SignalInstance) -> None:
+        if self._may_leave():
+            wanted.emit()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape:
@@ -479,11 +424,6 @@ class SettingsView(QWidget):
         self._page = page
         self.error.clear()
         self._pages.setCurrentIndex(list(Page).index(page))
-        for button, on in (
-            (self.camera_button, page is Page.CAMERA),
-            (self.heads_button, page is not Page.CAMERA),
-        ):
-            set_property(button, "current", on)
         self._show_path(page)
         self.add_button.setVisible(page is Page.HEADS)
         self.delete_button.setVisible(page is Page.HEAD and self._edited is not None)
@@ -509,7 +449,7 @@ class SettingsView(QWidget):
             steps: list[tuple[str, Callable[[], object]]] = [(heads, partial(self.go, Page.HEADS))]
             last = name
             if page is Page.ADDRESSES:
-                if self._is_narrow:  # The way to the list is also in the navigation above.
+                if self._is_narrow:  # The way to the list is also in the toolbar.
                     steps = []
                     name = name if len(name) <= SHORT_NAME else name[: SHORT_NAME - 1] + "…"
                 steps.append((name, partial(self._show, Page.HEAD)))

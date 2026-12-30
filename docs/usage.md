@@ -2,7 +2,10 @@
 
 ## 1. Choose the camera
 
-On the first start, Halo leads you through steps 1 to 3. Later, all of them are in the toolbar.
+On the first start, Halo leads you through steps 1 to 3. Later, all of them are in the toolbar at the top:
+**Live** shows the picture, where you operate the moving heads, and **Camera**, **Moving heads** and
+**Calibrate** take its place. The button of the current page is highlighted. When you leave a page with
+unsaved changes, Halo asks whether to save them.
 
 Click **Camera**. The camera must not move or zoom afterwards; if it does, calibrate again. The
 address of a network camera looks like `rtsp://192.168.0.10:554/stream`; it is in the manual of the
@@ -29,6 +32,10 @@ the old calibration points are wrong: calibrate the moving head again.
 
 Click **Calibrate** and choose the moving head. Halo learns here which pan, tilt and zoom belong to a
 position in the picture. The calibration takes the place of the picture until you click "Done".
+
+If Halo controls moving heads, choosing one here releases all of them, as "Release all" does. The calibration
+starts by itself as soon as all washes have faded out; until then, no moving head can be taken over. After
+the calibration, all of them stay released, so that no light comes on unexpectedly.
 
 **The wash goes on at once** and moves to the middle of its pan and tilt range, so that you see where it
 points. It stays on during the whole calibration. "Done" and "Release all" end the calibration and switch the
@@ -99,8 +106,8 @@ highlighted. A click on the name of another moving head in the picture aims the 
 person or position. To select another moving head, click its card. When a click cannot be used, a note beside
 it says why, for example outside the allowed area.
 
-To place the cards, for example where the moving heads hang, choose **Arrange** in the menu at the top left,
-drag them, and click **Done** below the picture. Near a line of the grid, a card snaps to it, also at the
+To place the cards, for example where the moving heads hang, click **Arrange** at the bottom right, drag
+them, and click **Done** below the picture. Near a line of the grid, a card snaps to it, also at the
 height of another card and opposite it: a blue line then shows that the two are symmetric. Halo stores the
 places. People behind a card cannot be
 clicked, so keep the cards away from the stage. While you arrange, clicks in the picture choose no target.
@@ -109,8 +116,8 @@ The window can also be small, for example beside the lighting software. Then the
 their icons, and the settings of a moving head open below the picture. In a very narrow window, the cards are
 a list below the picture; to arrange them, make the window wider. "Release all" is always visible.
 
-At the top right, Halo says whether the detection is good or too slow. Point at it to see the detections
-per second and the hardware. A small window shows only the coloured dot, and the rate when it is too slow.
+At the top right, Halo says whether the person detection is fast enough: its FPS are the detections per
+second. Point at it to see their number and the hardware. A small window shows only the coloured dot, and the rate when it is too slow.
 
 When a person was not detected for longer than the loss time (1.5 s), or leaves the allowed area, the wash
 fades out. Choose the person again to go on. When two people cross, the wash can end up on the wrong one:
@@ -155,9 +162,8 @@ the operation:
 ## 5. Adjust the detection
 
 **Camera** also has the settings of the detection: the model, the resolution, the hardware, the smoothing,
-the lead time, the loss time and the warning. **Settings** in the menu at the top left opens the same page.
-The settings take the place of the picture; the arrow at the top left leads back. "Release all" stays visible.
-20 detections per second or more are good. Below 12, a warning appears at the top right: choose
+the lead time, the loss time and the warning. **Live** leads back to the picture. "Release all" stays visible.
+20 FPS (detections per second) or more are good. Below 12, a warning appears at the top right: choose
 a smaller model or a lower resolution then. A larger model mixes up fewer people, if the computer is fast
 enough for it.
 
@@ -191,7 +197,7 @@ Positions can always be used, also while the detection does not work.
   the model, and so does every model you choose for the first time. Start Halo again after that.
 - **"The person detection runs on the CPU":** the chosen hardware does not work. See
   [Faster person detection](installation.md#faster-person-detection).
-- **"Detection slow":** see [Adjust the detection](#5-adjust-the-detection).
+- **"Person detection: FPS too low":** see [Adjust the detection](#5-adjust-the-detection).
 - **A person has no box:** choose a higher resolution or a larger model, and more light on the stage if
   possible. A camera high above the stage makes it harder, see
   [Detection from above](simulation.md#detection-from-above).
@@ -203,7 +209,8 @@ Positions can always be used, also while the detection does not work.
 
 ### Calibration
 
-- **"Moving heads" and "Calibrate" are grey:** click "Release all" first. "Calibrate" also needs a moving head.
+- **"Moving heads" or "Open configuration" is grey:** click "Release all" first.
+- **"Calibrate" is grey:** there is no moving head yet. Add one under **Moving heads**.
 - **"Not calibrated" on the card:** the points cannot be used yet. The calibration says why, for example
   because there are fewer than 4 or all are on one line.
 - **The pan values are more than 360° apart:** the moving head reached some points by turning the other way
@@ -225,6 +232,8 @@ Halo saves every change at once in `halo.yaml`:
 | macOS | `~/Library/Preferences/halo` |
 | Linux | `~/.config/halo` |
 
-**Save configuration as** in the menu at the top left uses another file from then on, for example one for each stage. The folder
+**Save configuration as** at the bottom of the page **Camera** uses another file from then on, for example one
+for each stage. **Open configuration** beside it opens such a file; while Halo controls moving heads, it is
+grey. The folder
 also has the models of the detection in `models`, and your own [OSC profiles](osc-profiles.md) in
 `profiles`. The [example configuration](../examples/halo.yaml) explains the entries.

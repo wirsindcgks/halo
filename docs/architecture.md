@@ -36,7 +36,8 @@ flowchart LR
 Steps 1 to 3 only bring in the persons. Without them, the light at a position still works.
 
 During the calibration, the user interface sends the values to the `LightOutput` itself, without the
-`Engine`. This is only possible while all moving heads are released.
+`Engine`. This is only possible while all moving heads are released. So starting the calibration releases
+them all, and `MainWindow.refresh` opens it as soon as they have faded out.
 
 ## Threads
 
