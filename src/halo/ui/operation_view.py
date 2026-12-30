@@ -1,9 +1,9 @@
 """The main view during operation: the cards of the moving heads on top of the camera
-picture, and the bar for the selected one."""
+picture, and the bar for the selected ones."""
 
 import math
 import sys
-from collections.abc import Callable, Collection
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 from functools import cache, partial
@@ -15,6 +15,7 @@ from PySide6.QtGui import (
     QEnterEvent,
     QFont,
     QFontMetricsF,
+    QGuiApplication,
     QKeySequence,
     QLinearGradient,
     QMouseEvent,
@@ -42,7 +43,7 @@ from halo.core.interfaces import Person
 from halo.core.settings import WashSettings
 from halo.ui.card_layer import CardLayer, Grid
 from halo.ui.head_bar import SHORTCUTS, HeadBar, HintBar, Mode, Shown
-from halo.ui.head_card import BUTTON_HEIGHT, describe
+from halo.ui.head_card import BUTTON_HEIGHT, HeadState, describe
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
 from halo.ui.theme import ACCENT, DARK_TEXT, DISABLED, GOOD, LIGHT_OFF, MUTED, WARNING
@@ -58,6 +59,8 @@ ARROW = ((1.5, 1.5), (1.5, 18.5), (5.9, 14.6), (8.8, 21.2), (11.8, 19.9), (8.9, 
 """The outline of the mouse pointer. It points with the first corner."""
 CURSOR_NAME_WIDTH = 110
 """Longer names are cut off at the mouse pointer."""
+CURSOR_NAMES_WIDTH = 160
+"""The same for several moving heads."""
 BOX_RADIUS = 3
 TAG_REACH = 6
 WIDE = 860
@@ -99,7 +102,7 @@ class OperationVideo(VideoView):
         self._note_timer.setSingleShot(True)
         self._note_timer.setInterval(NOTE_MS)
         self._note_timer.timeout.connect(self.clear_note)
-        self._selected: str | None = None
+        self._selected: tuple[str, ...] = ()
         self._colour: str | None = None
         self._mode = Mode.AUTOMATIC
         self._tags: list[tuple[QRectF, str]] = []
@@ -118,7 +121,7 @@ class OperationVideo(VideoView):
             self.note = None
             self.update()
 
-    def show_next(self, selected: str | None, colour: str | None, mode: Mode) -> None:
+    def show_next(self, selected: tuple[str, ...], colour: str | None, mode: Mode) -> None:
         """What the next click does. Without a colour, it cannot choose a target."""
         if (selected, colour, mode) != (self._selected, self._colour, self._mode):
             self._selected, self._colour, self._mode = selected, colour, mode
@@ -133,14 +136,26 @@ class OperationVideo(VideoView):
         return self.choice_at(*self.to_picture(self._mouse))
 
     def target_at(self, x: float, y: float) -> Target | None:
-        """The target of another moving head whose name tag is there."""
+        """The target whose name tag is there, unless all selected moving heads are aimed at it."""
         at = self.to_widget(x, y)
         for reach in (0, TAG_REACH):  # The name itself counts more than the space around another.
             for tag, name in reversed(self._tags):  # The one painted last is on top.
                 if tag.adjusted(-reach, -reach, reach, reach).contains(at):
-                    others = (target for target in self.targets if target.name != self._selected)
-                    return next((target for target in others if target.name == name), None)
+                    named = next((target for target in self.targets if target.name == name), None)
+                    if named is None or named.name not in self._selected:
+                        return named
+                    # Then the click stands for its own place, to correct the position.
+                    return None if self.aimed_at(named).issuperset(self._selected) else named
         return None
+
+    def aimed_at(self, target: Target) -> set[str]:
+        """The moving heads that have this target."""
+        return {
+            other.name
+            for other in self.targets
+            if other.person == target.person
+            and (target.person is not None or other.position == target.position)
+        }
 
     def choice_at(self, x: float, y: float) -> Person | None:
         """The person a click there means: in their box, or on a name above it."""
@@ -151,10 +166,11 @@ class OperationVideo(VideoView):
         return person
 
     def _show_cursor(self) -> None:
-        if self._colour is None or self._selected is None:
+        if self._colour is None or not self._selected:
             self.unsetCursor()
         else:
-            self.setCursor(_named_arrow(self._selected, self._colour))
+            width = CURSOR_NAME_WIDTH if len(self._selected) == 1 else CURSOR_NAMES_WIDTH
+            self.setCursor(_named_arrow(_joined(self._selected), self._colour, width))
 
     def enterEvent(self, event: QEnterEvent) -> None:
         self._move_mouse(event.position())
@@ -237,9 +253,10 @@ class OperationVideo(VideoView):
             rect = QRectF(self.to_widget(box.left, box.top), self.to_widget(box.right, box.bottom))
             colour = followed.get(person.id)
             names = [target for target in self.targets if target.person == person.id]
-            # The one a click would choose has the colour of the selected moving head.
+            # The one a click would choose has the colour of the first selected moving head.
             chosen = self._colour if person is hovered else None
-            if chosen is not None and self._selected not in [target.name for target in names]:
+            here = {target.name for target in names}
+            if chosen is not None and not here.issuperset(self._selected):
                 painter.fillRect(rect, _transparent(chosen, 35))
             if colour is None:
                 _paint_box(painter, rect, QColor(chosen or "#d5d8de"))
@@ -325,14 +342,18 @@ def _paint_box(painter: QPainter, rect: QRectF, colour: QColor) -> None:
         painter.drawRoundedRect(rect, BOX_RADIUS, BOX_RADIUS)
 
 
+def _joined(names: Iterable[str]) -> str:
+    return " + ".join(names)
+
+
 @cache
-def _named_arrow(name: str, colour: str) -> QCursor:
-    """The usual arrow with the name of the moving head a click would aim."""
+def _named_arrow(name: str, colour: str, width: int) -> QCursor:
+    """The usual arrow with the names of the moving heads a click would aim."""
     font = QFont()
     font.setPixelSize(12)
     font.setBold(True)
     metrics = QFontMetricsF(font)
-    text = metrics.elidedText(name, Qt.TextElideMode.ElideRight, CURSOR_NAME_WIDTH)
+    text = metrics.elidedText(name, Qt.TextElideMode.ElideRight, width)
     tag = QRectF(16, 16, math.ceil(metrics.horizontalAdvance(text)) + 12, 18)
     scale = 2  # Sharp on screens with a high resolution.
     pixmap = QPixmap(round(tag.right() + 1) * scale, round(tag.bottom() + 1) * scale)
@@ -372,7 +393,7 @@ MIN_HEIGHTS = {Size.WIDE: 360, Size.MEDIUM: 400, Size.NARROW: 520}
 
 
 class OperationView(QWidget):
-    """One moving head at a time is selected. The bar and clicks in the picture belong to it."""
+    """The bar and clicks in the picture belong to the selected moving heads."""
 
     settings_saved = Signal(str)
     """The current settings of the moving head are to be stored."""
@@ -388,7 +409,8 @@ class OperationView(QWidget):
         self._engine = engine
         self._heads: dict[str, MovingHead] = {}
         self._profiles: Collection[str] = ()
-        self._selected: str | None = None
+        self._selected: tuple[str, ...] = ()
+        """In the order they were selected. The mode of the first one applies to all."""
         self._modes: dict[str, Mode] = {}
         """Without an entry, it is automatic. A choice ends with the release."""
         self._waiting: str | None = None
@@ -398,7 +420,7 @@ class OperationView(QWidget):
         self.layer = CardLayer(translator, self.video)
         self.layer.moved.connect(self.card_moved)
         self.bar = HeadBar(translator)
-        self.bar.control_clicked.connect(self._for_selected(self._switch))
+        self.bar.control_clicked.connect(self._switch_selected)
         self.bar.settings_clicked.connect(self._toggle_settings)
         self.bar.mode_clicked.connect(self._choose_mode)
         self.bar.brightness_changed.connect(self._change_brightness)
@@ -425,7 +447,7 @@ class OperationView(QWidget):
         controls.addWidget(self._bars, 1)
         controls.addWidget(self.arrange_button)
         self.panel: WashPanel | None = None
-        """The open settings. They always belong to the selected moving head."""
+        """The open settings. They always belong to the only selected moving head."""
         self.detection_dot = QLabel("●")
         self.detection_status = QLabel()
         """Whether the detection works. The main window shows both at the top."""
@@ -539,14 +561,13 @@ class OperationView(QWidget):
         """Show these moving heads. The engine must already know them."""
         self._heads = {head.name: head for head in heads}
         self._profiles = profiles
-        if self._selected not in self._heads:
-            self._selected = None
+        self._selected = tuple(name for name in self._selected if name in self._heads)
         self._modes = {name: mode for name, mode in self._modes.items() if name in self._heads}
         if self.layer.set_heads(heads):
             for name, card in self.layer.cards.items():
                 card.engage_clicked.connect(partial(self._switch, name))
                 card.light_clicked.connect(partial(self._switch_light, name))
-                card.select_clicked.connect(partial(self._select, name))
+                card.select_clicked.connect(partial(self._click_card, name))
                 card.settings_clicked.connect(partial(self.open_settings, name))
         self._update_panel()
         self.refresh()
@@ -595,24 +616,24 @@ class OperationView(QWidget):
         self._fit()
         self.layer.arrange()
         targets: list[Target] = []
-        shown: Shown | None = None
+        parts: dict[str, Shown] = {}
         for index, (name, card) in enumerate(self.layer.cards.items()):
             status = self._engine.status(name)
             problem = self._problem(name, status.problem)
             state = describe(self._translator, status, problem)
-            selected = name == self._selected
+            selected = name in self._selected
             card.show_status(status, state, selected)
             if self._waiting is not None:
                 card.quick_button.setEnabled(False)
             if selected:
-                shown = Shown(
+                parts[name] = Shown(
                     name=name,
                     colour=self.layer.colours[name],
                     number=index + 1,
                     state=state,
                     engaged=status.engaged,
                     usable=not problem,
-                    mode=self._modes.get(name, Mode.AUTOMATIC),
+                    mode=self._mode,
                     brightness=self._engine.settings(name).max_brightness,
                     settings_open=self.panel is not None,
                     external_dimmer=status.external_dimmer,
@@ -621,16 +642,19 @@ class OperationView(QWidget):
                 colour = self.layer.colours[name] if status.light else LIGHT_OFF
                 lamp = None if self.layer.is_list else QPointF(card.lamp)
                 targets.append(Target(name, status.position, colour, status.person, lamp))
+        shown = _together([parts[name] for name in self._selected])
         self.bar.show_head(shown)
         self.video.show_targets(targets)
         self.video.show_grid(self.layer.grid)
-        selected_head = self._heads.get(self._selected or "")
-        self.video.show_area(() if selected_head is None else selected_head.area)
+        # One that cannot be used goes nowhere.
+        usable = tuple(name for name in self._selected if parts[name].usable)
+        areas = [self._heads[name].area for name in usable or self._selected]
+        self.video.show_area(*(areas or [()]))
         can_choose = not self.layer.is_arranging and self._waiting is None
         self.video.show_next(
-            self._selected,
+            usable,
             shown.colour if shown is not None and shown.usable and can_choose else None,
-            Mode.AUTOMATIC if shown is None else shown.mode,
+            self._mode,
         )
         self._show_hint(shown)
 
@@ -660,8 +684,8 @@ class OperationView(QWidget):
     def _toggle_settings(self) -> None:
         if self.panel is not None:
             self.close_settings()
-        elif self._selected is not None:
-            self.open_settings(self._selected)
+        elif len(self._selected) == 1:
+            self.open_settings(self._selected[0])
 
     def open_settings(self, name: str) -> None:
         """Does not cover the picture, so that the operation can go on."""
@@ -700,10 +724,10 @@ class OperationView(QWidget):
         """The moving heads or the selection may have changed."""
         if self.panel is None:
             return
-        name = self._selected
-        if name is None or self._heads[name].external_dimmer:
+        if len(self._selected) != 1 or self._heads[self._selected[0]].external_dimmer:
             self.close_settings()
             return
+        name = self._selected[0]
         now = self._engine.settings(name)
         shown = replace(self.panel.settings, max_brightness=now.max_brightness)
         timed = self._heads[name].is_timed
@@ -725,12 +749,11 @@ class OperationView(QWidget):
             return self._text("card.no_profile")
         return self._text("card.not_calibrated") if calibration else ""
 
-    def _for_selected(self, action: Callable[[str], object]) -> Callable[[], None]:
-        def run() -> None:
-            if self._selected is not None:
-                action(self._selected)
-
-        return run
+    @property
+    def _mode(self) -> Mode:
+        """What a click chooses, for all selected moving heads."""
+        first = self._selected[0] if self._selected else ""
+        return self._modes.get(first, Mode.AUTOMATIC)
 
     def _press_number(self, index: int) -> None:
         names = list(self._heads)
@@ -743,50 +766,90 @@ class OperationView(QWidget):
             return
         status = self._engine.status(name)
         if status.engaged:
-            self._engine.disengage(name)
-            self._modes.pop(name, None)
-            if name == self._selected:
-                self._deselect()
+            self._release(name)
         elif not self._problem(name, status.problem):
             self._engine.engage(name)
             self._select(name)
         self.refresh()
 
+    def _switch_selected(self) -> None:
+        """Take control of those that are still free. When there is none, release all."""
+        if self._waiting is not None:
+            return
+        if len(self._selected) == 1:
+            self._switch(self._selected[0])
+            return
+        self.video.clear_note()
+        states = {name: self._engine.status(name) for name in self._selected}
+        free = [
+            name
+            for name, status in states.items()
+            if not status.engaged and not self._problem(name, status.problem)
+        ]
+        for name in free:
+            self._engine.engage(name)
+        if not free:
+            for name, status in states.items():
+                if status.engaged:
+                    self._release(name)
+        self.refresh()
+
+    def _release(self, name: str) -> None:
+        self._engine.disengage(name)
+        self._modes.pop(name, None)
+        if name in self._selected:
+            self._deselect(name)
+
     def release_all(self) -> None:
         self._engine.disengage_all()
         self._modes.clear()
-        self._deselect()
+        self._deselect(*self._selected)
         self.refresh()
 
     def _switch_light(self, name: str) -> None:
         self._engine.set_light(name, not self._engine.status(name).light)
         self.refresh()
 
-    def _select(self, name: str) -> None:
-        self._selected = name
+    def _click_card(self, name: str) -> None:
+        """With Shift, the others stay selected."""
+        shift = Qt.KeyboardModifier.ShiftModifier
+        if not QGuiApplication.keyboardModifiers() & shift:
+            self._select(name)
+        elif name in self._selected:
+            self._deselect(name)
+            self.refresh()
+        else:
+            # The first one can leave the selection without changing the mode of the others.
+            if self._selected:
+                self._modes[name] = self._mode
+            self._select(*self._selected, name)
+
+    def _select(self, *names: str) -> None:
+        """The last one is new."""
+        self._selected = names
         self._leave_panel()
         self._update_panel()
         self.video.clear_note()  # It was about the moving head before.
-        self.layer.cards[name].raise_()
+        self.layer.cards[names[-1]].raise_()
         self.refresh()
 
-    def _deselect(self) -> None:
+    def _deselect(self, *names: str) -> None:
         """After a release, an accidental click in the picture must not take control again."""
-        self._selected = None
+        self._selected = tuple(name for name in self._selected if name not in names)
         self._update_panel()
         self.video.clear_note()
 
     def _choose_mode(self, mode: Mode) -> None:
-        if self._selected is not None:
-            self._modes[self._selected] = mode
-            self.refresh()
+        self._modes.update(dict.fromkeys(self._selected, mode))
+        self.refresh()
 
     def _change_brightness(self, value: float) -> None:
-        name = self._selected
-        if name is not None:
+        for name in self._selected:
+            if self._heads[name].external_dimmer:
+                continue
             settings = replace(self._engine.settings(name), max_brightness=value)
             self._engine.change_settings(name, settings)
-            self.refresh()
+        self.refresh()
 
     def _click(self, x: float, y: float) -> None:
         self._leave_panel()
@@ -805,20 +868,58 @@ class OperationView(QWidget):
             return self._text("click.arranging")
         if self._waiting is not None:
             return self._text("click.releasing")
-        name = self._selected
-        if name is None:
+        if not self._selected:
             return self._text("click.not_selected")
-        problem = self._problem(name, self._engine.status(name).problem)
-        if problem:
-            return problem
-        person = None
-        if self._modes.get(name, Mode.AUTOMATIC) is Mode.AUTOMATIC:
-            person = self.video.choice_at(x, y)
+        person = self.video.choice_at(x, y) if self._mode is Mode.AUTOMATIC else None
+        there: set[str] = set()
         if person is None:
             other = self.video.target_at(x, y)
             if other is not None:
                 x, y = other.position  # The name stands for the place below it.
+                there = self.video.aimed_at(other)
+        # One that cannot be used does not stop the others.
+        refused: dict[str, list[str]] = {}
+        for name in self._selected:
+            if name in there:  # Aiming it again would darken it, or end the following.
+                self._engine.set_light(name, True)
+                continue
+            reason = self._aim(name, x, y, person)
+            if reason:
+                refused.setdefault(reason, []).append(name)
+        if len(refused) == 1 and len(*refused.values()) == len(self._selected):
+            return next(iter(refused))
+        return "\n".join(f"{', '.join(names)}: {reason}" for reason, names in refused.items())
+
+    def _aim(self, name: str, x: float, y: float, person: Person | None) -> str:
+        """Returns why this moving head cannot be aimed there, or an empty text."""
+        problem = self._problem(name, self._engine.status(name).problem)
+        if problem:
+            return problem
+        if person is None:
             return "" if self._engine.go_to(name, x, y) else self._text("click.outside")
         # The person can also have gone since the picture was drawn.
         followed = self._engine.follow(name, person.id)
         return "" if followed else self._text("click.person_not_possible")
+
+
+def _together(parts: list[Shown]) -> Shown | None:
+    """What the bar shows for the selected moving heads."""
+    if len(parts) < 2:
+        return parts[0] if parts else None
+    usable = [part for part in parts if part.usable]
+    # The brightness only belongs to those whose dimmer Halo controls.
+    levels = [part.brightness for part in parts if not part.external_dimmer] or [0.0]
+    states = dict.fromkeys(part.state.text for part in parts)
+    return replace(
+        parts[0],
+        name=_joined(part.name for part in parts),
+        number=0,
+        state=HeadState(" / ".join(states), any(part.state.is_warning for part in parts)),
+        # As long as one is free, the button takes control.
+        engaged=any(part.engaged for part in parts) and all(part.engaged for part in usable),
+        usable=bool(usable),
+        several=True,
+        brightness=levels[0],
+        external_dimmer=all(part.external_dimmer for part in parts),
+        brightness_range=(min(levels), max(levels)),
+    )

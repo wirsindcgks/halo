@@ -1,4 +1,4 @@
-"""The bar below the picture, with the controls of the selected moving head."""
+"""The bar below the picture, with the controls of the selected moving heads."""
 
 from dataclasses import dataclass
 from enum import Enum, auto
@@ -37,11 +37,12 @@ class Mode(Enum):
 
 @dataclass(frozen=True)
 class Shown:
-    """The selected moving head."""
+    """The selected moving head, or several together."""
 
     name: str
     colour: str
     number: int
+    """Its number key, or 0 for several."""
     state: HeadState
     engaged: bool
     usable: bool
@@ -49,6 +50,9 @@ class Shown:
     brightness: float
     """From 0 to 1."""
     settings_open: bool = False
+    several: bool = False
+    brightness_range: tuple[float, float] | None = None
+    """The lowest and the highest one of several."""
     external_dimmer: bool = False
     """The lighting software controls the dimmer, so the brightness and the settings of the fades
     have no effect."""
@@ -134,6 +138,10 @@ class HeadBar(QFrame):
         self.brightness.setToolTip(self._text("wash.note"))
         self.brightness.setAccessibleName(self._text("wash.max_brightness"))
         self.brightness.valueChanged.connect(self._change_brightness)
+        # Several can have different values. A click then sets the one shown, also without a change.
+        self.brightness.sliderReleased.connect(
+            lambda: self._change_brightness(self.brightness.value())
+        )
         self.percent_label = QLabel()
         self.percent_label.setAlignment(Qt.AlignmentFlag.AlignRight)
         self.settings_button = QPushButton(icon("settings"), "")
@@ -256,9 +264,9 @@ class HeadBar(QFrame):
             self.brightness.blockSignals(True)
             self.brightness.setValue(percent)
             self.brightness.blockSignals(False)
-        self.percent_label.setText(f"{percent} %" if has_dimmer else "")
+        self.percent_label.setText(_percent(head) if head is not None and has_dimmer else "")
         self.brightness.setEnabled(has_dimmer)
-        self.settings_button.setEnabled(has_dimmer)
+        self.settings_button.setEnabled(has_dimmer and head is not None and not head.several)
         self.settings_button.setChecked(head is not None and head.settings_open)
         engaged = head is not None and head.engaged
         self._show_control(engaged, 0 if head is None else head.number)
@@ -290,6 +298,12 @@ class HeadBar(QFrame):
 
     def _change_brightness(self, percent: int) -> None:
         self.brightness_changed.emit(percent / 100)
+
+
+def _percent(head: Shown) -> str:
+    low, high = head.brightness_range or (head.brightness, head.brightness)
+    percents = dict.fromkeys((round(low * 100), round(high * 100)))
+    return "–".join(str(percent) for percent in percents) + " %"
 
 
 def _style(colour: str) -> str:
