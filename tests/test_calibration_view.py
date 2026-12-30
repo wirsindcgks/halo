@@ -1,9 +1,13 @@
+import ctypes
+import os
+import sys
 from dataclasses import replace
 
 import numpy as np
 import pytest
 from fakes import FakeLightOutput
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QCursor, QGuiApplication, QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDoubleSpinBox
 
@@ -11,7 +15,7 @@ from halo.core.area import Area
 from halo.core.calibration import Interpolator
 from halo.core.devices import CalibrationPoint, MovingHead
 from halo.core.interfaces import Frame, LightValues
-from halo.ui import calibration_view
+from halo.ui import calibration_view, widgets
 from halo.ui.calibration_view import SAVE_MS, CalibrationView
 from halo.ui.i18n import Translator
 from halo.ui.widgets import DRAG_DISTANCE
@@ -190,28 +194,150 @@ def test_wash_goes_dark_and_is_released_at_the_end(setup: Setup) -> None:
     assert setup.output.released == ["A"]
 
 
-def drag(setup: Setup, box: QDoubleSpinBox, distance: int) -> None:
-    field = box.lineEdit()
-    start = field.rect().center()
-    QTest.mousePress(field, Qt.MouseButton.LeftButton, pos=start)
-    for x in range(0, distance, 1 if distance > 0 else -1):
-        QTest.mouseMove(field, start + QPoint(x, 0))
-    QTest.mouseMove(field, start + QPoint(distance, 0))
-    QTest.mouseRelease(field, Qt.MouseButton.LeftButton, pos=start + QPoint(distance, 0))
+class Hand:
+    """Moves the mouse like a hand: on from wherever the program has put the pointer."""
+
+    def __init__(self, box: QDoubleSpinBox) -> None:
+        self._field = box.lineEdit()
+        self.start = self._field.mapToGlobal(self._field.rect().center())
+        QCursor.setPos(self.start)
+        QTest.mousePress(self._field, Qt.MouseButton.LeftButton, pos=self._field.rect().center())
+
+    def move(self, x: int, y: int, times: int = 1) -> None:
+        for _ in range(times):
+            QCursor.setPos(QCursor.pos() + QPoint(x, y))
+            self.tell()
+
+    def tell(self) -> None:
+        """Qt reports a movement."""
+        at = QPointF(QCursor.pos())
+        left = Qt.MouseButton.LeftButton
+        none = Qt.KeyboardModifier.NoModifier
+        event = QMouseEvent(
+            QEvent.Type.MouseMove,
+            self._field.mapFromGlobal(at),
+            at,
+            Qt.MouseButton.NoButton,
+            left,
+            none,
+        )
+        QApplication.sendEvent(self._field, event)
+
+    def release(self) -> None:
+        at = self._field.mapFromGlobal(QCursor.pos())
+        QTest.mouseRelease(self._field, Qt.MouseButton.LeftButton, pos=at)
 
 
-@pytest.mark.parametrize("direction", [1, -1])
-def test_dragging_in_a_number_changes_it_in_small_steps(setup: Setup, direction: int) -> None:
+def start_drag(box: QDoubleSpinBox) -> Hand:
+    hand = Hand(box)
+    hand.move(QApplication.startDragDistance(), 0)
+    return hand
+
+
+@pytest.mark.parametrize(
+    ("x", "y", "change"),
+    [(1, 0, 1.0), (-1, 0, -1.0), (0, -1, 1.0), (0, 1, -1.0), (1, -1, 1.4), (-1, 1, -1.4)],
+)
+def test_dragging_in_a_number_changes_it_in_small_steps(
+    setup: Setup, x: int, y: int, change: float
+) -> None:
     pan = setup.window.pan
-    drag(setup, pan, direction * (QApplication.startDragDistance() + 10 * DRAG_DISTANCE))
-    assert pan.value() == pytest.approx(direction * 1.0)
+    hand = start_drag(pan)
+    assert pan.value() == 0  # It does not jump when the drag starts.
+    hand.move(x, y, times=10 * DRAG_DISTANCE)
+    hand.release()
+    assert pan.value() == pytest.approx(change)
     assert setup.output.sent[-1][1].pan == pan.value()
     # The arrow keys move the wash again, and not the cursor in the number.
     assert not pan.hasFocus()
 
 
+def test_drag_can_start_upwards(setup: Setup) -> None:
+    hand = Hand(setup.window.pan)
+    hand.move(0, -QApplication.startDragDistance())
+    hand.move(0, -DRAG_DISTANCE, times=10)
+    assert setup.window.pan.value() == pytest.approx(1.0)
+
+
+def test_pointer_stays_in_place_while_dragging(setup: Setup) -> None:
+    field = setup.window.pan.lineEdit()
+    shape = field.cursor().shape()
+    hand = start_drag(setup.window.pan)
+    for _ in range(100):
+        hand.move(30, 0)  # Together much wider than the screen.
+        assert QCursor.pos() == hand.start
+    # Small movements may add up, so the pointer is hidden meanwhile.
+    assert field.cursor().shape() == Qt.CursorShape.BlankCursor
+    hand.move(2, 0)
+    hand.release()
+    assert QCursor.pos() == hand.start
+    assert field.cursor().shape() == shape
+    assert setup.window.pan.value() == pytest.approx(100.0)
+
+
+def test_other_mouse_button_does_not_end_the_drag(setup: Setup) -> None:
+    field = setup.window.pan.lineEdit()
+    shape = field.cursor().shape()
+    hand = start_drag(setup.window.pan)
+    QTest.mousePress(field, Qt.MouseButton.RightButton)
+    QTest.mouseRelease(field, Qt.MouseButton.RightButton)
+    hand.move(30, 0)
+    assert setup.window.pan.value() == pytest.approx(1.0)
+    hand.release()
+    assert field.cursor().shape() == shape
+
+
+def test_late_report_of_a_movement_does_not_count_twice(setup: Setup) -> None:
+    hand = start_drag(setup.window.pan)
+    hand.move(30, 0)
+    hand.tell()
+    assert setup.window.pan.value() == pytest.approx(1.0)
+
+
+def test_dragging_works_where_the_pointer_cannot_be_moved(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(at: QPoint) -> None:
+        pass
+
+    monkeypatch.setattr(widgets, "move_pointer", refuse)
+    hand = start_drag(setup.window.pan)
+    hand.move(15, 0, times=4)
+    assert setup.window.pan.value() == pytest.approx(2.0)
+
+
+@pytest.mark.skipif(
+    sys.platform != "darwin" or "CI" not in os.environ, reason="moves the real pointer of a Mac"
+)
+def test_moves_the_pointer_on_macos(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(QGuiApplication, "platformName", lambda: "cocoa")
+    system = ctypes.CDLL(
+        "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"
+    )
+    system.CGEventCreate.restype = ctypes.c_void_p
+    system.CGEventGetLocation.argtypes = [ctypes.c_void_p]
+    system.CGEventGetLocation.restype = widgets.MacPoint
+    for x, y in ((200, 150), (300, 250)):
+        widgets.move_pointer(QPoint(x, y))
+        at = system.CGEventGetLocation(system.CGEventCreate(None))
+        assert (at.x, at.y) == (x, y)
+
+
+def test_dragging_back_from_the_limit_works_at_once(qapp: QApplication) -> None:
+    setup = Setup(MovingHead("A", pan_range=(-20, 30)))
+    pan = setup.window.pan
+    pan.setValue(29.5)
+    hand = start_drag(pan)
+    hand.move(30, 0, times=5)
+    assert pan.value() == 30
+    hand.move(-30, 0)
+    assert pan.value() == pytest.approx(29.0)
+
+
 def test_click_in_a_number_is_for_typing(setup: Setup) -> None:
-    drag(setup, setup.window.pan, 2)
+    hand = Hand(setup.window.pan)
+    hand.move(2, 0)
+    hand.release()
     assert setup.window.pan.value() == 0
     setup.window.pan.selectAll()
     QTest.keyClicks(setup.window.pan, "12")
