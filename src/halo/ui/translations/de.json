@@ -67,7 +67,7 @@
   "calibration.pan": "Pan",
   "calibration.tilt": "Tilt",
   "calibration.zoom": "Zoom",
-  "calibration.keys": "Die Pfeiltasten bewegen den Wash um 1°, mit Umschalt um 0,1°. Nach links oder rechts ziehen in einer Zahl ändert sie in kleinen Schritten.",
+  "calibration.keys": "Die Pfeiltasten bewegen den Wash um 1°, mit Umschalt um 0,1°. Ziehen in einer Zahl ändert sie in kleinen Schritten: nach rechts oder oben größer, nach links oder unten kleiner.",
   "calibration.saved": "Gespeichert",
   "calibration.delete": "Punkt löschen",
   "calibration.tip_points": "Zum Setzen eines Punktes ins Bild klicken. Die Punkte frei auf der Bühne verteilen: mindestens 4, besser 6, die äußeren nahe am Rand des erlaubten Bereichs.",
