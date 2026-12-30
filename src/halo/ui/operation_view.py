@@ -388,7 +388,7 @@ class OperationView(QWidget):
         self._profiles: Collection[str] = ()
         self._selected: str | None = None
         self._modes: dict[str, Mode] = {}
-        """Without an entry, it is automatic."""
+        """Without an entry, it is automatic. A choice ends with the release."""
         self._waiting: str | None = None
         """The moving head whose calibration opens as soon as all are released."""
         self.video = OperationVideo()
@@ -623,10 +623,10 @@ class OperationView(QWidget):
         self.video.show_grid(self.layer.grid)
         selected_head = self._heads.get(self._selected or "")
         self.video.show_area(() if selected_head is None else selected_head.area)
-        can_choose = shown is not None and shown.engaged and not self.layer.is_arranging
+        can_choose = not self.layer.is_arranging and self._waiting is None
         self.video.show_next(
             self._selected,
-            shown.colour if shown is not None and can_choose else None,
+            shown.colour if shown is not None and shown.usable and can_choose else None,
             Mode.AUTOMATIC if shown is None else shown.mode,
         )
         self._show_hint(shown)
@@ -644,8 +644,6 @@ class OperationView(QWidget):
                 self._hint_bar.show_texts(self._text("bar.none"), self._text("main.hint_select"))
         elif not shown.usable:
             self.bar.show_hint("")
-        elif not shown.engaged:
-            self.bar.show_hint(self._text("main.hint_engage"))
         else:
             key = "automatic" if shown.mode is Mode.AUTOMATIC else "position"
             self.bar.show_hint(self._text(f"main.hint_{key}"))
@@ -740,15 +738,18 @@ class OperationView(QWidget):
         status = self._engine.status(name)
         if status.engaged:
             self._engine.disengage(name)
+            self._modes.pop(name, None)
+            if name == self._selected:
+                self._deselect()
         elif not self._problem(name, status.problem):
             self._engine.engage(name)
-            # The next click in the picture is enough to light a position or a person.
-            self._modes.pop(name, None)
             self._select(name)
         self.refresh()
 
     def release_all(self) -> None:
         self._engine.disengage_all()
+        self._modes.clear()
+        self._deselect()
         self.refresh()
 
     def _switch_light(self, name: str) -> None:
@@ -762,6 +763,12 @@ class OperationView(QWidget):
         self.video.clear_note()  # It was about the moving head before.
         self.layer.cards[name].raise_()
         self.refresh()
+
+    def _deselect(self) -> None:
+        """After a release, an accidental click in the picture must not take control again."""
+        self._selected = None
+        self._update_panel()
+        self.video.clear_note()
 
     def _choose_mode(self, mode: Mode) -> None:
         if self._selected is not None:
@@ -794,10 +801,10 @@ class OperationView(QWidget):
             return self._text("click.releasing")
         name = self._selected
         if name is None:
-            return self._text("click.not_engaged")
-        status = self._engine.status(name)
-        if not status.engaged:
-            return self._problem(name, status.problem) or self._text("click.not_engaged")
+            return self._text("click.not_selected")
+        problem = self._problem(name, self._engine.status(name).problem)
+        if problem:
+            return problem
         person = None
         if self._modes.get(name, Mode.AUTOMATIC) is Mode.AUTOMATIC:
             person = self.video.choice_at(x, y)

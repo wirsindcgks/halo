@@ -173,12 +173,14 @@ class Engine:
                 entry.disengage()
 
     def go_to(self, name: str, x: float, y: float) -> bool:
-        """Light this position in the picture. `False` when it is not allowed."""
+        """Light this position in the picture, and take control for it if necessary. `False` when it
+        is not allowed; then nothing changes."""
         with self._lock:
             return self._start(self._heads[name], x, y, person=None)
 
     def follow(self, name: str, person_id: int) -> bool:
-        """Light this person and follow them. `False` when that is not possible."""
+        """Light this person and follow them, and take control for it if necessary. `False` when
+        that is not possible; then nothing changes."""
         with self._lock:
             entry = self._heads[name]
             person = self._persons.get(person_id)
@@ -201,8 +203,9 @@ class Engine:
 
     def _start(self, entry: _Head, x: float, y: float, person: int | None) -> bool:
         aim = entry.aim_at(x, y)
-        if aim is None or not entry.control.is_engaged:
+        if aim is None:
             return False
+        entry.control.engage()
         entry.position = (x, y)
         entry.person = person
         entry.motion = None

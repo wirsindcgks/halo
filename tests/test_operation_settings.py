@@ -132,6 +132,14 @@ def test_panel_is_closed_while_the_cards_are_arranged(make: Make) -> None:
     assert operator.window.wash_panel is None
 
 
+def test_panel_is_closed_by_the_release(make: Make) -> None:
+    operator = make(HEAD)
+    operator.card("A").quick_button.click()
+    open_settings(operator)
+    operator.bar().control_button.click()
+    assert operator.window.wash_panel is None
+
+
 def test_digits_in_a_field_do_not_take_control(make: Make) -> None:
     operator = make(HEAD)
     open_settings(operator)
@@ -146,8 +154,9 @@ def test_digits_in_a_field_do_not_take_control(make: Make) -> None:
     assert panel.fade_in.value() == 1
     operator.click(0.5, 0.5)  # Leaves the field, so that the number keys work again.
     assert not panel.fade_in.hasFocus()
-    QTest.keyClick(operator.window, Qt.Key.Key_1)
     assert operator.window.engine.status("A").engaged
+    QTest.keyClick(operator.window, Qt.Key.Key_1)
+    assert not operator.window.engine.status("A").engaged
 
 
 def test_picture_keeps_its_height_and_the_hint_is_in_the_bar(make: Make) -> None:
@@ -156,6 +165,6 @@ def test_picture_keeps_its_height_and_the_hint_is_in_the_bar(make: Make) -> None
     QApplication.processEvents()
     height = operator.window.video.height()
     open_settings(operator)
-    assert "Take control" in operator.bar().hint.text()
+    assert "Click a person" in operator.bar().hint.text()
     QApplication.processEvents()
     assert operator.window.video.height() == height
