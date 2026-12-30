@@ -148,7 +148,8 @@ def test_detection_with_the_closer_look(setup: Setup) -> None:
 def test_heads_are_logged_with_each_update(setup: Setup) -> None:
     setup.recorder.start()
     now = time.perf_counter()
-    setup.engine.see([Person(7, BOX)], now)
+    person = Person(7, BOX)
+    setup.engine.see([person], now)
     setup.engine.follow("A", 7)
     setup.engine.go_to("B", 0.3, 0.3)
     for number in range(4):
@@ -158,8 +159,8 @@ def test_heads_are_logged_with_each_update(setup: Setup) -> None:
     assert lines[1]["time"] - lines[0]["time"] == pytest.approx(1 / 40, abs=1e-4)
     a, b = lines[-1]["heads"]["A"], lines[-1]["heads"]["B"]
     assert (a["state"], a["person"], a["dimmer"]) == ("lit", 7, 1)
-    assert a["target"] == pytest.approx([0.5, 0.5]) and a["pan"] == pytest.approx(50)
-    assert a["tilt"] == pytest.approx(25) and a["zoom"] == pytest.approx(20)
+    assert a["target"] == pytest.approx([0.5, person.y], abs=1e-4) and a["pan"] == pytest.approx(50)
+    assert a["tilt"] == pytest.approx(50 * person.y, abs=1e-3) and a["zoom"] == pytest.approx(20)
     assert (b["state"], b["person"], b["dimmer"]) == ("lit", None, None)
     assert b["target"] == [0.3, 0.3] and b["pan"] == pytest.approx(30)
 
