@@ -10,7 +10,7 @@ pan, tilt, zoom and dimmer values and sends them via OSC to Lightkey or other li
 - Pushing: only when the owner says so; an approved merge includes the push, also of the
   archived branch, without asking again
 - CI: GitHub Actions; the check names (`ubuntu-latest`, `windows-latest`, `macos-latest`) are required by the
-  rulesets on GitHub, so change them in both places
+  rulesets on GitHub, so change them in both places. For now, `macos-latest` only runs for `main` (#131)
 - Rulesets: `main` and `develop` accept only pull requests, also for releases and hotfixes; never merge
   locally and push. After the owner's approval, `gh pr merge --merge --admin` skips the missing review
 - Debug branch: `debug/recording` records a session (#121). Never merge it into `develop` or `main`, never

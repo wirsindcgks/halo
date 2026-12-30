@@ -173,7 +173,8 @@ def test_wash_follows_the_chosen_person() -> None:
     for _ in range(80):
         engine.see([seen(2, 0.7), seen(1, 0.4)], next(CLOCK))
         run(engine, 1)
-    assert last_pan(output, "A") == pytest.approx(40, abs=0.5)
+    # The beam has a radius of 10°. After a stop, the wash stays where the person is well lit.
+    assert last_pan(output, "A") == pytest.approx(40, abs=5)
 
 
 def test_followed_person_behind_the_head_makes_pan_go_on() -> None:
@@ -254,9 +255,11 @@ def test_wash_moves_evenly_between_the_camera_frames() -> None:
 class Walk:
     """A wash that follows one person, with a detection for every 4th output."""
 
-    def __init__(self, head: MovingHead, x: float, speed: float = 0.0) -> None:
+    def __init__(
+        self, head: MovingHead, x: float, speed: float = 0.0, lead_time: float = 0.0
+    ) -> None:
         self.engine, self.output = make_engine(head)
-        self.engine.set_advanced(AdvancedSettings(loss_time=1.0, lead_time=0.0))
+        self.engine.set_advanced(AdvancedSettings(loss_time=1.0, lead_time=lead_time))
         self.name = head.name
         self.x, self.speed = x, speed
         self.now = next(CLOCK) + 1000
@@ -275,6 +278,17 @@ class Walk:
             self.engine.update(self.now)
         return [brightness(values) for _, values in self.output.sent[before:]]
 
+    def show(self, seconds: float, *persons: tuple[int, float, float]) -> list[float]:
+        """The same with other persons: number, position and speed."""
+        before = len(self.output.sent)
+        for step in range(round(seconds * 40)):
+            self.now += 1 / 40
+            if step % 4 == 0:
+                found = [seen(number, x + speed * step / 40) for number, x, speed in persons]
+                self.engine.see(found, self.now)
+            self.engine.update(self.now)
+        return [brightness(values) for _, values in self.output.sent[before:]]
+
 
 SLOW_FADE = WashSettings(wait_time=0, fade_in=0, fade_out=0.5)
 SLOW = MovingHead("S", points=POINTS, area=AREA, settings=SLOW_FADE)
@@ -290,18 +304,172 @@ def test_short_gap_is_bridged_by_the_prediction() -> None:
     assert last_pan(walk.output, "S") == pytest.approx(100 * walk.x, abs=1.5)
 
 
-def test_long_loss_fades_out_and_ends_tracking() -> None:
+def test_after_the_loss_time_the_wash_stays_lit_at_a_position() -> None:
     walk = Walk(SLOW, 0.5)
     walk.go(1)
-    assert set(walk.go(0.9, visible=False)) == {1.0}
-    fade = walk.go(1.0, visible=False)
-    assert 0 < fade[len(fade) // 2] < 1
-    assert fade[-1] == 0
-    assert 20 <= len(fade) <= 26  # 0.1 s rest of the loss time and 0.5 s fade
-    assert walk.go(1) == []  # also when the person comes back
+    walk.go(0.9, visible=False)
+    assert walk.engine.status("S").person == 1
+    assert set(walk.go(1.0, visible=False)) == {1.0}
     status = walk.engine.status("S")
-    assert (status.engaged, status.active, status.person) == (True, False, None)
-    assert walk.output.released == []
+    assert (status.active, status.person, status.lost) == (True, None, True)
+    assert status.position == pytest.approx((0.5, seen(1, 0.5).y), abs=0.01)
+    before = last_pan(walk.output, "S")
+    walk.x = 0.7
+    assert set(walk.go(1)) == {1.0}  # It does not go on when the person comes back.
+    assert last_pan(walk.output, "S") == before
+    assert walk.engine.follow("S", 1)
+    assert not walk.engine.status("S").lost
+    walk.go(1)
+    assert last_pan(walk.output, "S") == pytest.approx(70, abs=1)
+
+
+def test_wash_of_a_walking_person_stays_without_the_lead_time() -> None:
+    places: list[float] = []
+    for lead_time in (0.0, 0.5):
+        walk = Walk(SLOW, 0.3, speed=0.15, lead_time=lead_time)
+        walk.engine.set_advanced(AdvancedSettings(loss_time=0.2, lead_time=lead_time))
+        walk.go(1.5)
+        walk.go(1, visible=False)
+        places.append(last_pan(walk.output, "S"))
+    assert places[1] == pytest.approx(places[0], abs=0.01)
+
+
+def test_person_who_disappears_near_the_edge_stays_lit_inside_the_area() -> None:
+    walk = Walk(SLOW, 0.5, speed=0.15)
+    walk.go(1.9)
+    assert set(walk.go(3, visible=False)) == {1.0}
+    assert last_pan(walk.output, "S") == pytest.approx(80)
+    assert walk.engine.status("S").lost
+
+
+def test_person_who_comes_back_with_a_new_number_is_followed_again() -> None:
+    walk = Walk(SLOW, 0.3, speed=0.15)
+    walk.go(1)
+    walk.go(0.5, visible=False)
+    assert set(walk.show(1, (2, walk.x, 0.15))) == {1.0}
+    status = walk.engine.status("S")
+    assert (status.person, status.lost) == (2, False)
+    assert last_pan(walk.output, "S") == pytest.approx(100 * (walk.x + 0.15), abs=2)
+
+
+def test_all_washes_of_a_person_change_over_together() -> None:
+    walk = Walk(SLOW, 0.4)
+    walk.engine.set_heads([SLOW, B])
+    walk.go(0.5)
+    walk.engine.follow("B", 1)
+    walk.go(0.5, visible=False)
+    walk.engine.see([seen(1, 0.4)], walk.now)
+    persons: set[tuple[int | None, int | None]] = set()
+    for step in range(60):
+        walk.show(0.025, *([] if step < 20 else [(2, 0.42, 0.0)]))
+        persons.add((walk.engine.status("S").person, walk.engine.status("B").person))
+    assert persons == {(1, 1), (2, 2)}
+
+
+def test_the_most_probable_new_person_is_followed() -> None:
+    walk = Walk(SLOW, 0.5)
+    walk.go(1)
+    walk.go(0.5, visible=False)
+    walk.show(0.5, (2, 0.56, 0.0), (3, 0.48, 0.0))
+    assert walk.engine.status("S").person == 3
+
+
+def test_new_person_far_away_is_not_followed() -> None:
+    walk = Walk(SLOW, 0.3)
+    walk.go(1)
+    walk.go(0.8, visible=False)
+    walk.show(1, (2, 0.6, 0.0))
+    assert walk.engine.status("S").person is None
+    assert last_pan(walk.output, "S") == pytest.approx(30, abs=1)
+
+
+def test_range_for_a_new_person_grows_with_the_gap() -> None:
+    followed: list[int | None] = []
+    for gap in (0.1, 0.7):
+        walk = Walk(SLOW, 0.4)
+        walk.go(1)
+        walk.go(gap, visible=False)
+        walk.show(0.25, (2, 0.5, 0.0))
+        followed.append(walk.engine.status("S").person)
+    assert followed == [1, 2]
+
+
+def test_range_for_a_new_person_is_larger_for_a_running_one() -> None:
+    followed: list[int | None] = []
+    for speed in (0.0, 0.3):
+        walk = Walk(replace(SLOW, area=()), 0.6 - speed, speed)
+        walk.go(1)
+        walk.go(0.4, visible=False)  # The running person turns round meanwhile.
+        walk.show(0.4, (2, 0.47 + speed / 20, 0.0))
+        followed.append(walk.engine.status("S").person)
+    assert followed == [1, 2]
+
+
+def test_short_false_detections_do_not_attract_the_wash() -> None:
+    walk = Walk(SLOW, 0.5)
+    walk.go(1)
+    walk.go(0.3, visible=False)
+    for number in (2, 3):
+        walk.show(0.2, (number, 0.52, 0.0))
+        walk.show(0.1)
+        assert walk.engine.status("S").person == 1
+    # Detections of the same number with gaps are not "in a row" either.
+    walk = Walk(SLOW, 0.5)
+    walk.go(1)
+    for _ in range(4):
+        walk.show(0.1)
+        walk.show(0.1, (2, 0.52, 0.0))
+    assert walk.engine.status("S").person == 1
+
+
+def test_person_known_before_the_gap_is_not_taken_for_the_missing_one() -> None:
+    walk = Walk(SLOW, 0.5)
+    walk.show(1, (1, 0.5, 0.0), (2, 0.52, 0.0))
+    walk.show(0.9, (2, 0.51, 0.0))
+    assert walk.engine.status("S").person == 1
+    walk.show(1, (2, 0.51, 0.0))
+    assert walk.engine.status("S").person is None
+
+
+@pytest.mark.parametrize(("place", "person"), [(0.42, 3), (0.53, 1)])
+def test_new_person_replaces_the_missing_one_they_most_probably_are(
+    place: float, person: int
+) -> None:
+    walk = Walk(SLOW, 0.4)
+    walk.show(1, (1, 0.4, 0.0), (2, 0.55, 0.0))  # Nobody follows the second one.
+    walk.go(0.5, visible=False)
+    walk.show(0.4, (3, place, 0.0))
+    assert walk.engine.status("S").person == person
+
+
+def test_new_person_replaces_only_one_missing_person() -> None:
+    walk = Walk(SLOW, 0.45)
+    walk.engine.set_heads([SLOW, B])
+    walk.show(1, (1, 0.45, 0.0), (2, 0.5, 0.0))
+    walk.engine.follow("B", 2)
+    walk.show(0.4, (1, 0.45, 0.0), (2, 0.5, 0.0))
+    walk.go(0.3, visible=False)
+    walk.show(0.5, (3, 0.46, 0.0))
+    assert (walk.engine.status("S").person, walk.engine.status("B").person) == (3, 2)
+
+
+def test_new_person_outside_the_area_fades_out() -> None:
+    walk = Walk(SLOW, 0.78)
+    walk.go(1)
+    walk.go(0.3, visible=False)
+    assert walk.show(1.5, (2, 0.83, 0.0))[-1] == 0
+    assert not walk.engine.status("S").active
+
+
+def test_new_person_does_not_switch_the_light_on() -> None:
+    walk = Walk(SLOW, 0.5)
+    walk.go(1)
+    walk.engine.set_light("S", False)
+    walk.go(1)
+    walk.go(0.3, visible=False)
+    assert set(walk.show(1, (2, 0.5, 0.0))) == {0.0}
+    status = walk.engine.status("S")
+    assert (status.person, status.light) == (2, False)
 
 
 def test_leaving_the_area_fades_out_and_ends_tracking() -> None:
@@ -312,6 +480,66 @@ def test_leaving_the_area_fades_out_and_ends_tracking() -> None:
     walk.speed = -0.15
     assert walk.go(2) == []
     assert not walk.engine.status("S").active
+
+
+def test_person_who_turns_round_at_the_edge_stays_lit() -> None:
+    walk = Walk(SLOW, 0.3, speed=0.35, lead_time=0.3)
+    walk.go(1)
+    dimmers = walk.go((0.79 - walk.x) / 0.35)
+    walk.speed = -0.35
+    dimmers += walk.go(1)
+    assert set(dimmers) == {1.0}
+    pans = [values.pan for _, values in walk.output.sent]
+    assert max(pans) == pytest.approx(80)  # It waits at the edge and never aims outside.
+    assert walk.engine.status("S").person == 1
+
+
+@pytest.mark.parametrize("outside", [1, 2])
+def test_short_time_outside_the_area_keeps_the_light_on(outside: int) -> None:
+    walk = Walk(SLOW, 0.78)
+    walk.go(1)
+    walk.x = 0.82
+    dimmers = walk.go(outside * 0.1)
+    walk.x = 0.78
+    dimmers += walk.go(1)
+    assert set(dimmers) == {1.0}
+    assert walk.engine.status("S").person == 1
+
+
+def test_trembling_box_at_the_edge_keeps_the_light_on() -> None:
+    walk = Walk(SLOW, 0.79)
+    walk.go(1)
+    dimmers: list[float] = []
+    for x in (0.81, 0.82, 0.79) * 10:
+        walk.x = x
+        dimmers += walk.go(0.1)
+    assert set(dimmers) == {1.0}
+
+
+def test_person_outside_the_area_fades_out_after_a_moment() -> None:
+    walk = Walk(SLOW, 0.78)
+    walk.go(1)
+    walk.x = 0.83
+    assert set(walk.go(0.3)) == {1.0}
+    assert walk.go(0.7)[-1] == 0
+    status = walk.engine.status("S")
+    assert (status.active, status.lost) == (False, True)
+
+
+def test_after_a_stop_a_wide_wash_stays_and_a_narrow_one_moves_back() -> None:
+    way_back: dict[int, float] = {}
+    for zoom in (4, 40):
+        points = tuple(replace(point, zoom=zoom) for point in POINTS)
+        head = replace(SLOW, points=points, area=(), zoom_range=(1, 50))
+        walk = Walk(head, 0.3, speed=0.15, lead_time=0.3)
+        walk.go(2)
+        walk.speed = 0
+        walk.go(3)
+        pans = [values.pan for _, values in walk.output.sent]
+        way_back[zoom] = max(pans) - pans[-1]
+        assert abs(pans[-1] - 100 * walk.x) < 0.8 * zoom / 2  # still inside the even light
+    assert way_back[4] > 3
+    assert way_back[40] < 0.7 * way_back[4]
 
 
 def test_wash_at_a_position_does_not_need_a_person() -> None:
@@ -358,16 +586,15 @@ def test_choosing_the_same_person_again_switches_the_light_on() -> None:
     assert walk.go(0.2)[-1] == 1
 
 
-def test_person_lost_in_the_dark_ends_the_target() -> None:
+def test_person_lost_in_the_dark_stays_dark() -> None:
     walk = Walk(SLOW, 0.5)
     walk.go(1)
     walk.engine.set_light("S", False)
     walk.go(1)
     walk.go(1.5, visible=False)
     status = walk.engine.status("S")
-    assert (status.active, status.lost) == (False, True)
-    walk.engine.set_light("S", True)
-    assert walk.go(1) == []
+    assert (status.active, status.light, status.lost) == (True, False, True)
+    assert set(walk.go(1)) == {0.0}
     walk.engine.follow("S", 1)
     assert not walk.engine.status("S").lost
     assert walk.go(1)[-1] == 1
@@ -376,6 +603,12 @@ def test_person_lost_in_the_dark_ends_the_target() -> None:
 def test_lost_is_forgotten_after_the_release() -> None:
     walk = Walk(SLOW, 0.5)
     walk.go(1)
+    walk.go(2, visible=False)
+    assert walk.engine.status("S").lost
+    walk.engine.go_to("S", 0.5, 0.5)
+    assert not walk.engine.status("S").lost
+    walk.go(1)
+    walk.engine.follow("S", 1)
     walk.go(2, visible=False)
     assert walk.engine.status("S").lost
     walk.engine.disengage("S")
@@ -472,8 +705,8 @@ def test_lost_person_with_an_external_dimmer_is_reported() -> None:
     engine.see([seen(1, 0.5)], 0)
     assert engine.follow("A", 1)
     engine.update(0)
-    engine.see([seen(1, 0.95)], 0.1)
     for step in range(1, 40):
+        engine.see([seen(1, 0.95)], step * 0.025)
         engine.update(step * 0.025)
     status = engine.status("A")
     assert (status.engaged, status.active, status.lost) == (True, False, True)
