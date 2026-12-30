@@ -1,6 +1,6 @@
 import pytest
 
-from halo.core.interfaces import Detection
+from halo.core.interfaces import TARGET_SHARE, Detection
 from halo.tracking.tracker import Tracker
 
 RATE = 12
@@ -150,3 +150,49 @@ def test_the_same_box_continues_only_one_track() -> None:
     tracker = Tracker()
     tracker.update([person(0.5), person(0.56)], 0.0)
     assert len(tracker.update([person(0.53), person(0.531, confidence=0.6)], 0.1)) == 1
+
+
+def follow_heights(heights: list[float], top: float = 0.3) -> list[float]:
+    """The height of the target in the picture for a box with these heights, at 12 per second."""
+    tracker = Tracker()
+    targets: list[float] = []
+    for i, height in enumerate(heights):
+        [found] = tracker.update([Detection(0.45, top, 0.55, top + height, 0.9)], i / RATE)
+        targets.append(found.y)
+    return targets
+
+
+def test_missing_legs_hardly_move_the_target() -> None:
+    targets = follow_heights([0.4] * 36 + [0.4, 0.4, 0.4, 0.4, 0.3, 0.3] * 20)[36:]
+    assert max(targets) - min(targets) < 0.015  # The centre of the box would jump by 0.05.
+
+
+def test_shadow_below_the_feet_hardly_moves_the_target() -> None:
+    targets = follow_heights([0.4] * 36 + [0.6] * 4 + [0.4] * 36)[35:]
+    assert max(targets) - min(targets) < 0.015
+    lasting = follow_heights([0.4] * 60 + [0.6] * 12)[59:]
+    assert max(lasting) - min(lasting) < 0.05  # The centre of the box would move by 0.1.
+
+
+@pytest.mark.parametrize(("before", "after"), [(0.4, 0.25), (0.25, 0.4)])
+def test_target_adapts_when_a_person_sits_down_or_stands_up(before: float, after: float) -> None:
+    targets = follow_heights([before] * 60 + [after] * 120)
+    assert targets[59] == pytest.approx(0.3 + TARGET_SHARE * before, abs=0.001)
+    assert targets[-1] == pytest.approx(0.3 + TARGET_SHARE * after, abs=0.01)
+
+
+def test_target_stays_on_a_person_who_walks_to_the_back() -> None:
+    tracker = Tracker()
+    for i in range(60):  # 5 s, and only three quarters as tall in the end
+        top, height = 0.5 - 0.3 * i / 60, 0.4 - 0.1 * i / 60
+        box = Detection(0.45, top, 0.55, top + height, 0.9)
+        [found] = tracker.update([box], i / RATE)
+        assert found.box == box
+        assert abs(found.y - (top + TARGET_SHARE * height)) < 0.1 * height
+
+
+def test_target_follows_the_top_of_the_box_at_once() -> None:
+    tracker = Tracker()
+    tracker.update([Detection(0.45, 0.3, 0.55, 0.7, 0.9)], 0.0)
+    [found] = tracker.update([Detection(0.45, 0.32, 0.55, 0.72, 0.9)], 0.1)
+    assert found.y == pytest.approx(0.32 + TARGET_SHARE * 0.4)
