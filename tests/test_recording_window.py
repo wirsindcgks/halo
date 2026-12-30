@@ -84,6 +84,7 @@ def test_button_starts_and_stops_and_shows_the_time(
     operator.refresh()
     assert not window.recorder.is_recording
     assert not button.isChecked() and button.text() == "Record"
+    window.recorder.close()  # Waits until everything is written.
     assert len(list(folder.iterdir())) == 1
 
 
