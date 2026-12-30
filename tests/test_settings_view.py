@@ -178,6 +178,8 @@ def test_head_is_edited_and_saved(qapp: QApplication) -> None:
     assert settings.window.title.text() == "Wash"
     form.invert_pan.click()
     assert settings.heads[-1][1].invert_pan
+    form.dimmer.setCurrentIndex(1)
+    assert settings.heads[-1][1].external_dimmer
     form.ranges["pan"][0].setValue(-100)
     wait_until(lambda: settings.heads[-1][1].pan_range[0] == -100)
     assert len(settings.heads[-1]) == 2

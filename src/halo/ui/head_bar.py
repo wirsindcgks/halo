@@ -49,6 +49,9 @@ class Shown:
     brightness: float
     """From 0 to 1."""
     settings_open: bool = False
+    external_dimmer: bool = False
+    """The lighting software controls the dimmer, so the brightness and the settings of the fades
+    have no effect."""
 
 
 class HintBar(QFrame):
@@ -169,7 +172,8 @@ class HeadBar(QFrame):
         self._above = QWidget()
         above = QHBoxLayout(self._above)
         above.setContentsMargins(0, 0, 0, 0)
-        above.addWidget(ShortLabel(self._text("wash.max_brightness")), 1)
+        self.brightness_label = ShortLabel(self._text("wash.max_brightness"))
+        above.addWidget(self.brightness_label, 1)
         above.addWidget(self.percent_label)
         self.hint = ShortLabel()
         self.hint.setObjectName("hint")
@@ -244,14 +248,17 @@ class HeadBar(QFrame):
             button.setEnabled(head is not None and head.usable)
         mode = Mode.AUTOMATIC if head is None else head.mode
         (self.automatic_button if mode is Mode.AUTOMATIC else self.position_button).setChecked(True)
-        percent = 0 if head is None else round(head.brightness * 100)
+        external = head is not None and head.external_dimmer
+        self._show_dimmer(external)
+        has_dimmer = head is not None and not external
+        percent = round(head.brightness * 100) if head is not None and has_dimmer else 0
         if self.brightness.value() != percent:
             self.brightness.blockSignals(True)
             self.brightness.setValue(percent)
             self.brightness.blockSignals(False)
-        self.percent_label.setText("" if head is None else f"{percent} %")
-        self.brightness.setEnabled(head is not None)
-        self.settings_button.setEnabled(head is not None)
+        self.percent_label.setText(f"{percent} %" if has_dimmer else "")
+        self.brightness.setEnabled(has_dimmer)
+        self.settings_button.setEnabled(has_dimmer)
         self.settings_button.setChecked(head is not None and head.settings_open)
         engaged = head is not None and head.engaged
         self._show_control(engaged, 0 if head is None else head.number)
@@ -262,6 +269,16 @@ class HeadBar(QFrame):
         if self.hint.text() != text:
             self.hint.setText(text)
             self.hint.setToolTip(text)
+
+    def _show_dimmer(self, external: bool) -> None:
+        text = self._text("bar.external_dimmer" if external else "wash.max_brightness")
+        if self.brightness_label.text() == text:
+            return
+        self.brightness_label.setText(text)
+        tip = self._text("bar.external_dimmer_tip") if external else ""
+        self.brightness_label.setToolTip(tip)
+        self.brightness.setToolTip(tip or self._text("wash.note"))
+        self.settings_button.setToolTip(tip or self._text("card.settings"))
 
     def _show_control(self, engaged: bool, number: int) -> None:
         text = self._text("card.release" if engaged else "card.engage")

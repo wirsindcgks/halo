@@ -1,5 +1,6 @@
 """The calibration mode: maps points in the picture to pan, tilt and zoom of one moving head.
-It takes the place of the operation in the main window. The wash is on all the time."""
+It takes the place of the operation in the main window. The wash is on all the time, unless the
+lighting software controls its dimmer."""
 
 from dataclasses import replace
 
@@ -115,7 +116,10 @@ class CalibrationView(QWidget):
         set_property(self.delete_button, "quiet", True)
         self.delete_button.clicked.connect(self._delete_point)
         self._point_tip = note("")
+        self.dimmer_note = note(self._text("calibration.external_dimmer"))
+        self.dimmer_note.setVisible(head.external_dimmer)
         points_page, points = self._page()
+        points.addWidget(self.dimmer_note)
         points.addLayout(title_row)
         points.addLayout(values)
         points.addWidget(self.delete_button)
@@ -216,7 +220,8 @@ class CalibrationView(QWidget):
             self.view.setMaximumHeight(MAX_WIDTH)
 
     def finish(self) -> None:
-        """The wash goes dark, and the lighting software controls the moving head again."""
+        """The lighting software controls the moving head again. Before that, the wash goes dark, if
+        Halo controls its dimmer."""
         if self._repeat.isActive():
             self._repeat.stop()
             self._send_values(0.0)
@@ -260,7 +265,8 @@ class CalibrationView(QWidget):
             self._send_values(1.0)
 
     def _send_values(self, dimmer: float) -> None:
-        values = LightValues(self.pan.value(), self.tilt.value(), self.zoom.value(), dimmer)
+        shown = None if self._head.external_dimmer else dimmer
+        values = LightValues(self.pan.value(), self.tilt.value(), self.zoom.value(), shown)
         self._output.send(self._head.name, values)
 
     def _change_mode(self) -> None:

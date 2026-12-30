@@ -52,6 +52,8 @@ class MovingHead:
     """How long the full range takes, in seconds. 0 means unknown."""
     invert_pan: bool = False
     invert_tilt: bool = False
+    external_dimmer: bool = False
+    """The lighting software controls the dimmer. Halo only aims and never sends a dimmer value."""
     profile: str = ""
     """Name of the profile of the program that controls this moving head."""
     addresses: Addresses = field(default_factory=Addresses)

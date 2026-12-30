@@ -57,6 +57,12 @@ class FakeLightOutput(LightOutput):
         pass
 
 
+def brightness(values: LightValues) -> float:
+    """The dimmer value, which must have been sent."""
+    assert values.dimmer is not None
+    return values.dimmer
+
+
 def returning[T](value: T) -> Callable[..., T]:
     """A replacement for a function, such as a dialog, that always returns the value."""
 
