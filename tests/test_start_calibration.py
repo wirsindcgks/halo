@@ -102,7 +102,7 @@ def test_calibration_ends_the_selection(make: Make) -> None:
     operator.wait_for(lambda: calibration_of(operator) is not None)
     calibration = calibration_of(operator)
     assert calibration is not None
-    calibration.done_button.click()
+    operator.window.live_action.trigger()
     operator.click(0.5, 0.5)
     assert operator.window.engine.all_released
 
