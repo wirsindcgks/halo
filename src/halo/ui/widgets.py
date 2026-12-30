@@ -1,9 +1,20 @@
 """Small parts that several dialogs use."""
 
+import ctypes
+import math
 from collections.abc import Iterable
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen, QResizeEvent
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import (
+    QColor,
+    QCursor,
+    QGuiApplication,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+    QResizeEvent,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QBoxLayout,
@@ -176,45 +187,96 @@ def side_by_side(*widgets: QWidget, stretch: int = -1) -> QWidget:
 
 DRAG_DISTANCE = 3
 """So many pixels change a number by its smallest step when it is dragged."""
+RETURN_DISTANCE = 8
+"""So many pixels the hidden pointer may move away before it is put back. Not after every movement,
+because positions are whole numbers: on a scaled screen, slow movements would get lost."""
+
+
+def move_pointer(at: QPoint) -> None:
+    """Some systems, such as Wayland, do not allow it. Then the pointer stays where it is."""
+    if QGuiApplication.platformName() == "cocoa":
+        # Qt sends a mouse event instead, which macOS only allows with a permission for Halo.
+        system = ctypes.CDLL(
+            "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"
+        )
+        system.CGWarpMouseCursorPosition(MacPoint(at.x(), at.y()))
+        # Otherwise macOS ignores the mouse for a moment.
+        system.CGAssociateMouseAndMouseCursorPosition(1)
+    else:
+        QCursor.setPos(at)
+
+
+class MacPoint(ctypes.Structure):
+    _fields_ = (("x", ctypes.c_double), ("y", ctypes.c_double))
 
 
 class NumberDrag(QObject):
-    """Dragging to the left or right in the number box changes the number, finer than a slider.
-    A click is still for typing."""
+    """Dragging in the number box changes the number, finer than a slider: to the right and up it
+    gets larger, to the left and down smaller. The pointer stays in place, so the edge of the screen
+    does not stop it. A click is still for typing."""
 
     def __init__(self, box: QDoubleSpinBox) -> None:
         super().__init__(box)
         self._box = box
-        self._start: float | None = None
-        self._value: float | None = None
-        """The value at the start of the drag, `None` as long as it can still be a click."""
-        box.lineEdit().setCursor(Qt.CursorShape.SizeHorCursor)
+        self._start: QPoint | None = None
+        """Where the button was pressed, `None` while it is not."""
+        self._last = QPoint()
+        self._is_dragging = False
+        """Before, it can still be a click."""
+        self._way = 0.0
+        """The pixels that were not enough for a step yet."""
+        box.lineEdit().setCursor(Qt.CursorShape.SizeAllCursor)
         box.lineEdit().installEventFilter(self)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if not isinstance(event, QMouseEvent):
             return False
-        x = event.position().x()
-        if event.type() == QEvent.Type.MouseButtonPress:
-            self._start = x if event.button() == Qt.MouseButton.LeftButton else None
-            self._value = None
-        elif event.type() == QEvent.Type.MouseMove and self._start is not None:
-            threshold = QApplication.startDragDistance()
-            if self._value is None and abs(x - self._start) >= threshold:
-                self._value = self._box.value()
-                # From here on, so that the number does not jump.
-                self._start += threshold if x > self._start else -threshold
-            if self._value is not None:
-                steps = int((x - self._start) / DRAG_DISTANCE)
-                self._box.setValue(self._value + steps * 10 ** -self._box.decimals())
+        is_left = event.button() == Qt.MouseButton.LeftButton
+        if event.type() == QEvent.Type.MouseButtonPress and is_left:
+            self._start = QCursor.pos()
+            self._is_dragging = False
+        elif self._start is None:
+            return False
+        elif event.type() == QEvent.Type.MouseMove:
+            # Not the position in the event: it can be from before the pointer was put back.
+            self._move(self._start, QCursor.pos())
             return True
-        elif event.type() == QEvent.Type.MouseButtonRelease and self._start is not None:
-            self._start = None
-            if self._value is not None:
-                self._value = None
+        elif event.type() == QEvent.Type.MouseButtonRelease and is_left:
+            self._box.lineEdit().setCursor(Qt.CursorShape.SizeAllCursor)
+            if self._is_dragging:
+                self._put_back(self._start)
                 self._box.lineEdit().deselect()
                 self._box.clearFocus()  # The arrow keys belong to the wash again.
+            self._start = None
+            self._is_dragging = False
         return False
+
+    def _move(self, start: QPoint, now: QPoint) -> None:
+        if self._is_dragging:
+            self._change(now - self._last)
+            self._last = now
+            if _length(now - start) >= RETURN_DISTANCE:
+                self._put_back(start)
+        elif _length(now - start) >= QApplication.startDragDistance():
+            # The number changes from here on, so that it does not jump.
+            self._is_dragging = True
+            self._way = 0.0
+            self._box.lineEdit().setCursor(Qt.CursorShape.BlankCursor)
+            self._put_back(start)
+
+    def _change(self, by: QPoint) -> None:
+        self._way += _length(by) if by.x() > by.y() else -_length(by)
+        steps = int(self._way / DRAG_DISTANCE)
+        self._way -= steps * DRAG_DISTANCE
+        self._box.setValue(self._box.value() + steps * 10 ** -self._box.decimals())
+
+    def _put_back(self, start: QPoint) -> None:
+        move_pointer(start)
+        self._last = QCursor.pos()
+
+
+def _length(way: QPoint) -> float:
+    return math.hypot(way.x(), way.y())
 
 
 def slider_box(
