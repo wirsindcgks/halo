@@ -24,6 +24,8 @@ Click **Moving heads** in the toolbar and add each moving head:
 - **Travel time over the full range:** optional, see [waiting time](usage.md#waiting-time).
 - **Invert pan** and **Invert tilt:** usually off, see [what they do](usage.md#2-create-the-moving-heads).
 - **Target program:** Lightkey.
+- **Dimmer:** Halo, or "Lighting software" if Lightkey controls the light and Halo
+  [only aims](usage.md#only-aim).
 
 Halo sends these values:
 
@@ -38,6 +40,11 @@ Halo sends these values:
 The values are overrides: in Lightkey they have priority over presets, sequences and cues. When you
 give a moving head back, Halo fades it out and sends `clear`, which gives it back to the cues. `clear`
 also removes overrides of this fixture that you have set in Lightkey by hand.
+
+If Lightkey controls the dimmer, Halo sends no dimmer value and does not fade out before `clear`. Control the
+light with a cue then, not with an override: `clear` would remove a dimmer override, too. To keep it, empty
+the address for the release under **Addresses**. Pan, tilt and zoom then stay overridden until you clear them
+in Lightkey.
 
 ## 4. Halo on another computer
 

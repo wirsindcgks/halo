@@ -20,6 +20,7 @@ heads:
   tilt_time: 1.5
   invert_pan: false
   invert_tilt: false
+  external_dimmer: false
   profile: Lightkey
   addresses:
     pan: /fixture/W1/overrides/panAngle
@@ -104,6 +105,7 @@ heads:
   tilt_time: 1.5
   invert_pan: false
   invert_tilt: false
+  external_dimmer: false
   profile: Lightkey
   addresses:
     pan: /fixture/W2/overrides/panAngle

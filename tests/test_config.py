@@ -6,6 +6,7 @@ import pytest
 from halo.config.model import Config
 from halo.config.schema import ConfigError, from_data, to_data
 from halo.config.store import BrokenFileError, ConfigStore
+from halo.core.devices import MovingHead
 from halo.core.settings import SourceKind, VideoSource
 
 CAMERA = Config(video=VideoSource(SourceKind.RTSP, "rtsp://camera/1"))
@@ -157,3 +158,9 @@ def test_failed_save_keeps_the_old_file(tmp_path: Path) -> None:
     with pytest.raises(TypeError):
         store.save()
     assert store.path.read_text(encoding="utf-8") == old
+
+
+def test_choice_of_the_dimmer_is_stored_and_optional() -> None:
+    config = Config(heads=(MovingHead("A", external_dimmer=True),))
+    assert from_data(Config, to_data(config)) == config
+    assert not from_data(Config, {"heads": [{"name": "A"}]}).heads[0].external_dimmer

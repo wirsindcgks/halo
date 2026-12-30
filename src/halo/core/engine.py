@@ -37,6 +37,8 @@ class HeadStatus:
     """The current target in the picture."""
     person: int | None
     """The person the wash follows."""
+    external_dimmer: bool
+    """Whether the lighting software controls the dimmer, so that Halo only aims."""
     problem: str
     """Why the moving head cannot be used: the key of a `CalibrationError`, or empty."""
 
@@ -67,6 +69,7 @@ class _Head:
             self.control.settings = head.settings
         if _axes(head) != _axes(self.head):
             self.control.travel = _travel(head)
+        self.control.external_dimmer = head.external_dimmer
         self.head = head
         self.problem = ""
         self.interpolator: Interpolator | None = None
@@ -141,6 +144,7 @@ class Engine:
                 lost=entry.lost,
                 position=entry.position if active else None,
                 person=entry.person if active else None,
+                external_dimmer=control.external_dimmer,
                 problem=entry.problem,
             )
 

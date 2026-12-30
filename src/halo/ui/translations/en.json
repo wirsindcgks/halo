@@ -224,5 +224,12 @@
   "advanced.smoothing_detail": "Strong is calm, but slower.",
   "advanced.lead_time_detail": "Aims ahead of walking persons. Raise it if the light lags behind.",
   "advanced.loss_time_detail": "After it, the wash fades out.",
-  "advanced.min_rate_detail": "When the person detection has fewer FPS"
+  "advanced.min_rate_detail": "When the person detection has fewer FPS",
+  "head.dimmer": "Dimmer",
+  "head.dimmer_halo": "Halo",
+  "head.dimmer_external": "Lighting software",
+  "head.dimmer_detail": "With \"Lighting software\", Halo only aims.",
+  "bar.external_dimmer": "Dimmer: lighting software",
+  "bar.external_dimmer_tip": "The lighting software controls the light of this moving head. Halo only aims it, without waiting time and fades.",
+  "calibration.external_dimmer": "The lighting software controls the light of this moving head. Switch it on there to calibrate."
 }

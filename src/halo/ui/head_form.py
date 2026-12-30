@@ -89,6 +89,11 @@ class HeadForm(QWidget):
         self.address_button.clicked.connect(self.addresses_wanted)
         row = side_by_side(self.profile, self.address_button)
         self._add("profile", row, 0, self._text("head.profile_detail"))
+        self.dimmer = QComboBox()
+        self.dimmer.setMinimumWidth(170)
+        self.dimmer.addItems([self._text("head.dimmer_halo"), self._text("head.dimmer_external")])
+        self.dimmer.setCurrentIndex(int(start.external_dimmer))
+        self._add("dimmer", self.dimmer, 0, self._text("head.dimmer_detail"))
         self._rows.addStretch()
 
         self.address_page = QWidget()
@@ -101,6 +106,8 @@ class HeadForm(QWidget):
             self.addresses[key] = edit
             address_rows.addWidget(setting(self._text(f"head.address_{key}"), edit, 380))
         address_rows.addStretch()
+        self._show_dimmer()
+        self.dimmer.currentIndexChanged.connect(self._show_dimmer)
         self._filled_in = self._template()
         self.name.textChanged.connect(self._fill_in)
         self.profile.currentTextChanged.connect(self._fill_in)
@@ -126,6 +133,7 @@ class HeadForm(QWidget):
             tilt_time=self.times["tilt"].value(),
             invert_pan=self.invert_pan.isChecked(),
             invert_tilt=self.invert_tilt.isChecked(),
+            external_dimmer=self._external_dimmer,
             profile=self.profile.currentText(),
             addresses=Addresses(
                 **{key: edit.text().strip() for key, edit in self.addresses.items()}
@@ -143,9 +151,18 @@ class HeadForm(QWidget):
             *(box.value() for box in self.times.values()),
             self.invert_pan.isChecked(),
             self.invert_tilt.isChecked(),
+            self._external_dimmer,
             self.profile.currentText(),
             *(edit.text() for edit in self.addresses.values()),
         )
+
+    @property
+    def _external_dimmer(self) -> bool:
+        return self.dimmer.currentIndex() == 1
+
+    def _show_dimmer(self) -> None:
+        """Without the dimmer, its address has no effect."""
+        self.addresses["dimmer"].setEnabled(not self._external_dimmer)
 
     def _range(self, key: str) -> Range:
         low, high = self.ranges[key]

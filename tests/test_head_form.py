@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -88,3 +89,17 @@ def test_swapped_range_is_refused(qapp: QApplication) -> None:
     form = make_form(LEFT)
     form.ranges["pan"][0].setValue(250)
     assert refused(form) == "pan_range"
+
+
+def test_choice_who_controls_the_dimmer(qapp: QApplication) -> None:
+    form = make_form(LEFT)
+    assert form.dimmer.currentText() == "Halo"
+    assert form.addresses["dimmer"].isEnabled()
+    form.dimmer.setCurrentIndex(1)
+    assert form.is_changed
+    assert not form.addresses["dimmer"].isEnabled()  # It has no effect.
+    changed = form.head()
+    assert changed == replace(LEFT, external_dimmer=True)
+    form = make_form(changed)
+    assert not form.addresses["dimmer"].isEnabled()
+    assert form.head() == changed

@@ -1,6 +1,7 @@
 import ctypes
 import os
 import sys
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -473,3 +474,17 @@ def test_a_click_in_the_picture_ends_typing(setup: Setup) -> None:
     assert setup.window.focusWidget() is setup.window.pan
     setup.click(0.25, 0.5)
     assert setup.window.focusWidget() is setup.view
+
+
+def test_calibration_never_sends_an_external_dimmer(qapp: QApplication) -> None:
+    setup = Setup(replace(HEAD, external_dimmer=True))
+    assert setup.window.dimmer_note.isVisible()
+    setup.window.pan.setValue(7)
+    setup.window.finish()
+    assert setup.output.sent[-1][1].pan == 7
+    assert {values.dimmer for _, values in setup.output.sent} == {None}
+    assert setup.output.released == ["A"]
+
+
+def test_calibration_says_nothing_about_the_dimmer_that_halo_controls(setup: Setup) -> None:
+    assert not setup.window.dimmer_note.isVisible()

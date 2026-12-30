@@ -29,7 +29,8 @@ flowchart LR
 5. `Interpolator` turns the position in the picture into pan, tilt and zoom, with the calibration points of
    the moving head. Outside the allowed area, a click is refused, and a wash that follows a person fades out.
 6. `HeadControl` adds the dimmer and the sequence: move in the dark, wait, fade in, fade out, release.
-   `Travel` calculates how long to wait.
+   `Travel` calculates how long to wait. If the lighting software controls the dimmer
+   (`MovingHead.external_dimmer`), it sends only the aim, at once, with `None` as the dimmer.
 7. A `LightOutput` sends the values. `OscOutput` converts them as the OSC profile of the target program says.
 
 Steps 1 to 3 only bring in the persons. Without them, the light at a position still works.

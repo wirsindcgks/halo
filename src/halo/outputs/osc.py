@@ -37,7 +37,8 @@ class OscOutput(LightOutput):
             (to.zoom, values.zoom, profile.zoom, head.zoom_range, False),
             (to.dimmer, values.dimmer, profile.dimmer, full, False),
         ):
-            self._send(profile, address, convert(value, form, limits, invert))
+            if value is not None:
+                self._send(profile, address, convert(value, form, limits, invert))
 
     def release(self, device: str) -> None:
         if device in self._targets:
