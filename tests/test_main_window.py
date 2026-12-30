@@ -200,8 +200,6 @@ def test_calibration_is_opened_for_a_device_and_stored(
 ) -> None:
     window = make_window()
     window.change_config(Config(heads=(MovingHead("A"), MovingHead("B"))))
-    actions = window.calibration_menu.actions()
-    assert [action.text() for action in actions] == ["A…", "B…"]
     calibration = window.calibrate("B")
     changed = MovingHead("B", points=(CalibrationPoint(0.1, 0.2, 1, 2, 30),))
     calibration.changed.emit(changed)

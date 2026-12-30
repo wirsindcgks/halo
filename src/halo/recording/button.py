@@ -11,6 +11,8 @@ ACTIVE_STYLE = (
     f"QPushButton:checked {{ background: {WARNING_BACKGROUND}; border-color: {WARNING_BACKGROUND};"
     " color: white; font-weight: 600; }"
 )
+COMPACT_STYLE = "QPushButton { padding: 7px 2px; }"
+"""Without this, the smallest window would be too wide for the layout of a narrow one."""
 
 
 class RecordButton(QPushButton):
@@ -31,6 +33,7 @@ class RecordButton(QPushButton):
         """Without its text, but still with the elapsed time. The width never changes while Halo
         runs, because the toolbar hides what does not fit."""
         self._is_compact = compact
+        self.setStyleSheet(ACTIVE_STYLE + (COMPACT_STYLE if compact else ""))
         shown, was_checked = self.text(), self.isChecked()
         self.ensurePolished()
         widths: list[int] = []

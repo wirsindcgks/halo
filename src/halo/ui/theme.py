@@ -15,13 +15,24 @@ WINDOW = "#17191d"
 FIELD = "#121417"
 """What can be typed into, and the ground of a choice."""
 PANEL = "#1f2227"
-BUTTON = "#282c33"
-HOVER = "#343942"
-BORDER = "#3b414b"
+BUTTON = "#3a414d"
+"""Clearly lighter than a panel and its frame, so that a button does not look like another frame."""
+BUTTON_EDGE = "#566072"
+HOVER = "#485160"
+PRESSED = "#566072"
+BORDER = "#30353e"
+"""Around panels and fields."""
 GROOVE = "#5b626e"
 CAUTION = "#ffc27a"
 PANEL_RADIUS = 8
 RADIUS = 6
+MARGIN = 24
+"""Between the edges of the window and everything in it, on every page. The toolbar has it on all
+sides, so the pages need none at the top."""
+PADDING = 16
+"""Between the frame of a panel and what is in it."""
+SCROLL_BAR = 8
+"""The width of a scroll bar. It has its place in the margin."""
 ACCENT = "#5ab0ff"
 GOOD = "#7fe0a3"
 LIGHT_ON = "#ffe28a"
@@ -39,6 +50,7 @@ HEAD_COLOURS = (
 
 _DOWN = (Path(__file__).parent / "images" / "down.svg").as_posix()
 
+# Qt adds the width of two spaces behind the text of a tool button, which `texted` makes up for.
 STYLE = f"""
 QLabel, QPushButton, QToolButton, QCheckBox, QLineEdit, QAbstractSpinBox, QComboBox, QListWidget,
 QMenu {{ font-size: 14px; }}
@@ -49,11 +61,12 @@ QLabel[title="true"] {{ font-size: 22px; font-weight: 600; }}
 QLabel[heading="true"] {{ font-weight: 600; }}
 QLabel[note="true"] {{ font-size: 13px; color: {MUTED}; }}
 QPushButton, QToolButton {{
-    background: {BUTTON}; border: 1px solid {BORDER}; border-radius: {RADIUS}px; padding: 7px 14px;
+    background: {BUTTON}; border: 1px solid {BUTTON_EDGE}; border-radius: {RADIUS}px;
+    padding: 7px 14px;
     min-height: 24px;
 }}
 QPushButton:hover, QToolButton:hover {{ background: {HOVER}; }}
-QPushButton:pressed, QToolButton:pressed {{ background: #434957; }}
+QPushButton:pressed, QToolButton:pressed {{ background: {PRESSED}; }}
 QPushButton:focus, QToolButton:focus {{ border-color: {TEXT}; }}
 QPushButton:checked, QToolButton:checked, QPushButton[primary="true"] {{
     background: {ACCENT}; border-color: {ACCENT}; color: {DARK_TEXT};
@@ -68,7 +81,7 @@ QPushButton[quiet="true"], QPushButton[step="true"] {{
     background: transparent; border-color: transparent;
 }}
 QPushButton[quiet="true"]:hover {{ background: {BUTTON}; }}
-QPushButton[step="true"] {{ font-size: 22px; padding: 0 4px; color: {MUTED}; }}
+QPushButton[step="true"] {{ font-size: 22px; padding: 0 4px 0 0; color: {MUTED}; }}
 QPushButton[step="true"]:hover {{ color: {TEXT}; }}
 QPushButton[quiet="true"]:focus, QPushButton[step="true"]:focus {{ border-color: {MUTED}; }}
 QFrame[segment="true"] {{
@@ -80,9 +93,10 @@ QFrame[segment="true"] QPushButton {{
 QFrame[segment="true"] QPushButton:hover {{ background: {BUTTON}; }}
 QFrame[segment="true"] QPushButton:focus {{ border-color: {MUTED}; }}
 QFrame[segment="true"] QPushButton:checked {{ background: {ACCENT}; }}
-QToolButton::menu-indicator {{ image: none; }}
-QToolBar {{ border: none; spacing: 4px; padding: 8px 8px 0 8px; }}
-QToolBar QToolButton {{ background: transparent; border-color: transparent; min-height: 28px; }}
+QToolBar {{ border: none; spacing: 4px; padding: {MARGIN}px {MARGIN}px 0 {MARGIN}px; }}
+QToolBar QToolButton {{ background: transparent; border-color: transparent; }}
+QToolBar QToolButton, QToolBar QPushButton {{ min-height: 28px; max-height: 28px; }}
+QToolBar QToolButton[texted="true"] {{ padding-right: 5px; }}
 QToolBar QToolButton:disabled {{ background: transparent; border-color: transparent; }}
 QToolBar QToolButton:hover {{ background: {BUTTON}; }}
 QToolBar QToolButton:checked {{ background: {ACCENT}; }}
@@ -93,7 +107,7 @@ QLineEdit, QAbstractSpinBox, QComboBox {{
 QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus {{ border-color: {ACCENT}; }}
 QLineEdit:disabled, QAbstractSpinBox:disabled, QComboBox:disabled {{ color: {DISABLED}; }}
 QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ width: 0; border: none; }}
-QComboBox {{ background: {BUTTON}; }}
+QComboBox {{ background: {BUTTON}; border-color: {BUTTON_EDGE}; }}
 QComboBox:hover {{ background: {HOVER}; }}
 QComboBox::drop-down {{ border: none; width: 30px; }}
 QComboBox::down-arrow {{ image: url("{_DOWN}"); width: 16px; height: 16px; }}
@@ -116,9 +130,9 @@ QListWidget {{
 QListWidget::item {{ min-height: 44px; padding: 0 8px; border-radius: {RADIUS}px; }}
 QListWidget::item:hover {{ background: {BUTTON}; }}
 QListWidget::item:selected {{ background: {HOVER}; color: {TEXT}; }}
-QScrollBar:vertical {{ width: 8px; background: transparent; margin: 0; }}
-QScrollBar::handle:vertical {{ background: {BORDER}; border-radius: 3px; margin-left: 2px; }}
-QScrollBar::handle:vertical:hover {{ background: {GROOVE}; }}
+QScrollBar:vertical {{ width: {SCROLL_BAR}px; background: transparent; margin: 0; }}
+QScrollBar::handle:vertical {{ background: {BUTTON_EDGE}; border-radius: 3px; margin-left: 2px; }}
+QScrollBar::handle:vertical:hover {{ background: {DISABLED}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QMenu {{

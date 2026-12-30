@@ -27,7 +27,7 @@ from halo.ui.handle_view import GRAB_DISTANCE, HandleView
 from halo.ui.head_card import ShortLabel, colour_bar
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
-from halo.ui.theme import ACCENT, CAUTION, GOOD
+from halo.ui.theme import ACCENT, CAUTION, GOOD, MARGIN, PADDING
 from halo.ui.widgets import (
     MAX_WIDTH,
     NumberDrag,
@@ -164,14 +164,14 @@ class CalibrationView(QWidget):
         controls.setFixedWidth(SIDE_WIDTH)
         self._side = side = QVBoxLayout(controls)
         side.setSpacing(14)
-        side.setContentsMargins(20, 16, 20, 20)
+        side.setContentsMargins(PADDING, PADDING, PADDING, PADDING)
         side.addLayout(top)
         side.addWidget(segment((self.edit_points, self.edit_area)))
         side.addLayout(state)
         side.addWidget(self._pages, 1)
         self._layout = layout = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(8)
+        layout.setContentsMargins(MARGIN, 0, MARGIN, MARGIN)
+        layout.setSpacing(MARGIN)
         layout.addWidget(self.view, 1)
         layout.addWidget(controls)
         self._is_narrow = False
@@ -211,7 +211,8 @@ class CalibrationView(QWidget):
         if narrow != self._is_narrow:
             self._is_narrow = narrow
             self._side.setSpacing(8 if narrow else 14)
-            self._side.setContentsMargins(*((16, 10, 16, 10) if narrow else (20, 16, 20, 20)))
+            low = 10 if narrow else PADDING
+            self._side.setContentsMargins(PADDING, low, PADDING, low)
         self.view.setMinimumHeight(180)
         if narrow:
             wanted = min(round(self.width() * 9 / 16), self.height() - LOW_CONTROLS)

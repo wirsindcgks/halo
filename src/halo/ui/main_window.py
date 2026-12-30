@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
-    QMenu,
     QMessageBox,
     QPushButton,
     QSizePolicy,
@@ -48,8 +47,10 @@ from halo.ui.i18n import Translator
 from halo.ui.icons import icon
 from halo.ui.operation_view import OperationView
 from halo.ui.settings_view import Page, SettingsView
+from halo.ui.theme import MARGIN
 from halo.ui.video_view import VideoView
 from halo.ui.wash_panel import WashPanel
+from halo.ui.widgets import set_property
 
 SHOW_PERSONS = 1.0
 """How long the marks of the last detection stay in the picture, in seconds."""
@@ -127,10 +128,10 @@ class MainWindow(QMainWindow):
         self._slow_since: float | None = None
         self._worker = DetectionWorker(self._load_detector, self._take_persons, self._find_missing)
         self._calibration: CalibrationView | None = None
-        self._list_after = False
-        """The calibration was started in the list of the moving heads, and leads back there."""
+        self._choose_after = False
+        """The calibration was started on the page for it, and leads back there."""
         self._waiting: tuple[str, bool] | None = None
-        """The moving head whose calibration opens when all are released, and `_list_after`."""
+        """The moving head whose calibration opens when all are released, and `_choose_after`."""
         self._settings: SettingsView | None = None
         self._apply_config()
 
@@ -162,19 +163,14 @@ class MainWindow(QMainWindow):
         self.heads_action = bar.addAction(
             icon("head"), self._text("menu.heads"), partial(self.open_settings, Page.HEADS)
         )
-        for action in (self.live_action, self.source_action, self.heads_action):
+        self.calibrate_action = bar.addAction(
+            icon("calibrate"),
+            self._text("menu.calibration"),
+            partial(self.open_settings, Page.CALIBRATE),
+        )
+        pages = self.live_action, self.source_action, self.heads_action, self.calibrate_action
+        for action in pages:
             action.setCheckable(True)  # The one of the current page is checked.
-        self.calibration_menu = QMenu(self)
-        text = self._text("menu.calibration")
-        self._calibrate_button = QToolButton()
-        self._calibrate_button.setIcon(icon("calibrate"))
-        self._calibrate_button.setText(text)
-        self._calibrate_button.setToolTip(text)
-        self._calibrate_button.setAccessibleName(text)
-        self._calibrate_button.setCheckable(True)
-        self._calibrate_button.setMenu(self.calibration_menu)
-        self._calibrate_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        bar.addWidget(self._calibrate_button)
         space = QWidget()
         space.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         bar.addWidget(space)
@@ -204,27 +200,46 @@ class MainWindow(QMainWindow):
         self._toolbar = bar
         self._detection = detection
         self._compact: bool | None = None
-        self._full_width = 0
+        self._widths: dict[bool, int] = {}
+        """What the toolbar needs, compact or with its texts."""
         self._measure_toolbar()
 
     def _measure_toolbar(self) -> None:
         """A toolbar hides what does not fit. "Release all" must always be there."""
-        widths: list[int] = []
         for compact in (True, False):
             self._show_compact(compact)
-            widgets = [self._toolbar.widgetForAction(a) for a in self._toolbar.actions()]
-            for widget in widgets:
-                widget.ensurePolished()  # Its size depends on the style sheet.
-            hints = [max(w.sizeHint().width(), w.minimumWidth()) for w in widgets]
-            widths.append(sum(hints) + TOOLBAR_SPACE * (len(hints) + 4))
-        least, self._full_width = widths
-        self._toolbar.setMinimumWidth(least)
-        self.setMinimumWidth(least)
-        self._show_compact(self.width() < self._full_width)
+            self._widths[compact] = self._toolbar_width()
+        self._toolbar.setMinimumWidth(self._widths[True])
+        self.setMinimumWidth(self._widths[True])
+        self._show_compact(self.width() < self._widths[False])
+        self._arrange_toolbar()
+
+    def _toolbar_width(self) -> int:
+        """What the toolbar needs as it is now."""
+        widgets = [self._toolbar.widgetForAction(a) for a in self._toolbar.actions()]
+        for widget in widgets:
+            widget.ensurePolished()  # Its size depends on the style sheet.
+        hints = [max(w.sizeHint().width(), w.minimumWidth()) for w in widgets]
+        parts = sum(hints) + TOOLBAR_SPACE * len(hints) + 2 * MARGIN
+        return max(parts, self._toolbar.sizeHint().width())
+
+    def _check_toolbar(self) -> None:
+        """Only after the window has opened, the fonts of this screen are certain. Without this, the
+        window could get some pixels too narrow for "Release all"."""
+        if self._compact is not None and self._toolbar_width() != self._widths[self._compact]:
+            self._measure_toolbar()
+
+    def _arrange_toolbar(self) -> None:
+        """At once: until Qt does it, "Release all" could be hidden for a moment."""
+        layout = self._toolbar.layout()
+        if layout is not None:
+            layout.invalidate()
+            layout.activate()
 
     def showEvent(self, event: QShowEvent) -> None:
-        self._measure_toolbar()  # Only now the fonts of this screen are certain.
+        self._measure_toolbar()
         super().showEvent(event)
+        QTimer.singleShot(0, self, self._check_toolbar)
 
     def _show_compact(self, compact: bool) -> None:
         """Without the texts of the toolbar, for a narrow window."""
@@ -234,7 +249,8 @@ class MainWindow(QMainWindow):
         style = Qt.ToolButtonStyle
         shown = style.ToolButtonIconOnly if compact else style.ToolButtonTextBesideIcon
         self._toolbar.setToolButtonStyle(shown)
-        self._calibrate_button.setToolButtonStyle(shown)
+        for button in self._toolbar.findChildren(QToolButton):
+            set_property(button, "texted", not compact)
         self.record_button.set_compact(compact)
         self.detection_status.setHidden(compact)
         self._operation.detection_short.setHidden(not compact)
@@ -247,7 +263,10 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
-        self._show_compact(self.width() < self._full_width)
+        compact = self.width() < self._widths[False]
+        if compact != self._compact:
+            self._show_compact(compact)
+            self._arrange_toolbar()
 
     @property
     def config(self) -> Config:
@@ -321,8 +340,8 @@ class MainWindow(QMainWindow):
         in_calibration = self._calibration is not None
         self.live_action.setChecked(page is None and not in_calibration)
         self.source_action.setChecked(page is Page.CAMERA)
-        self.heads_action.setChecked(page is not None and page is not Page.CAMERA)
-        self._calibrate_button.setChecked(in_calibration)
+        self.heads_action.setChecked(page in (Page.HEADS, Page.HEAD, Page.ADDRESSES))
+        self.calibrate_action.setChecked(in_calibration or page is Page.CALIBRATE)
 
     def _camera_message(self) -> str:
         address = self._source.shown_address
@@ -372,12 +391,7 @@ class MainWindow(QMainWindow):
         self.engine.set_heads(self.config.heads)
         self._output.set_heads(self.config.heads)
         self._operation.set_heads(self.config.heads, self._profiles)
-        self.calibration_menu.clear()
-        self.calibration_menu.setEnabled(bool(self.config.heads))
-        self._calibrate_button.setEnabled(bool(self.config.heads))
-        for head in self.config.heads:
-            action = self.calibration_menu.addAction(f"{head.name}…")
-            action.triggered.connect(partial(self._start_calibration, head.name))
+        self.calibrate_action.setEnabled(bool(self.config.heads))
         self.engine.set_advanced(self.config.advanced)
         old, self._advanced = self._advanced, self.config.advanced
         new = self._advanced
@@ -506,7 +520,7 @@ class MainWindow(QMainWindow):
         view = SettingsView(self._translator, self.config, self._profiles, page, locked=locked)
         view.camera_saved.connect(self._change_camera)
         view.heads_changed.connect(self._change_heads)
-        view.calibrate_wanted.connect(partial(self._start_calibration, from_list=True))
+        view.calibrate_wanted.connect(partial(self._start_calibration, choose_after=True))
         view.closed.connect(self._close_settings)
         view.open_wanted.connect(self._open)
         view.save_as_wanted.connect(self._save_as)
@@ -540,7 +554,7 @@ class MainWindow(QMainWindow):
     def _leave_page(self) -> bool:
         """Returns `False` when the operator wants to stay there because of values that
         cannot be used."""
-        self._list_after = False
+        self._choose_after = False
         self._wait_for_release(None)
         if self._calibration is not None:
             self._calibration.finish()
@@ -558,23 +572,23 @@ class MainWindow(QMainWindow):
             self._calibration.finish()
         self._operation.release_all()
 
-    def _start_calibration(self, name: str, from_list: bool = False) -> None:
+    def _start_calibration(self, name: str, choose_after: bool = False) -> None:
         """Release all moving heads first; `refresh` opens the calibration when that is done."""
         # Open settings would later overwrite the new points.
         if not self._leave_page():
             return
         self._operation.release_all()
         if self.engine.all_released:
-            self._open_calibration(name, from_list)
+            self._open_calibration(name, choose_after)
         else:
             self.arrange_action.setChecked(False)
-            self._wait_for_release((name, from_list))
+            self._wait_for_release((name, choose_after))
             self.refresh()
 
-    def _open_calibration(self, name: str, from_list: bool) -> None:
+    def _open_calibration(self, name: str, choose_after: bool) -> None:
         self._wait_for_release(None)
         self.calibrate(name)
-        self._list_after = from_list
+        self._choose_after = choose_after
 
     def _wait_for_release(self, waiting: tuple[str, bool] | None) -> None:
         self._waiting = waiting
@@ -618,8 +632,8 @@ class MainWindow(QMainWindow):
             return
         view, self._calibration = self._calibration, None
         self._remove_page(view)
-        if self._list_after:
-            self.open_settings(Page.HEADS)
+        if self._choose_after:
+            self.open_settings(Page.CALIBRATE)
 
     def _change_calibration(self, head: MovingHead) -> None:
         if self._change_head(head) and self._calibration is not None:

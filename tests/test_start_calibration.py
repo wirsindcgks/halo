@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QLabel
 from halo.core.devices import MovingHead
 from halo.ui.calibration_view import CalibrationView
 from halo.ui.operation_view import OperationView
+from halo.ui.settings_view import Page
 
 SLOW = replace(A, settings=replace(FAST, fade_out=0.4))
 """Slow enough to look at the window while it fades out."""
@@ -28,7 +29,10 @@ def light(operator: Operator, name: str = "A") -> None:
 
 
 def choose(operator: Operator, index: int) -> None:
-    operator.window.calibration_menu.actions()[index].trigger()
+    operator.window.calibrate_action.trigger()
+    settings = operator.window._settings  # pyright: ignore[reportPrivateUsage]
+    assert settings is not None and settings.page is Page.CALIBRATE
+    settings.calibrate_rows[index].edit_button.click()
 
 
 def shown_texts(operator: Operator) -> str:
@@ -41,7 +45,7 @@ def test_calibration_starts_when_all_washes_have_faded_out(make: Make) -> None:
     operator = make(SLOW, B)
     light(operator)
     window = operator.window
-    assert window.calibration_menu.isEnabled()
+    assert window.calibrate_action.isEnabled()
     choose(operator, 1)
     operator.refresh()
     assert not window.engine.status("A").engaged and not window.engine.all_released
@@ -60,10 +64,10 @@ def test_calibration_starts_when_all_washes_have_faded_out(make: Make) -> None:
     assert "calibration of" not in shown_texts(operator)
 
 
-def test_opening_the_menu_releases_nothing(make: Make) -> None:
+def test_opening_the_page_releases_nothing(make: Make) -> None:
     operator = make(A)
     light(operator)
-    operator.window.calibration_menu.aboutToShow.emit()
+    operator.window.calibrate_action.trigger()
     operator.refresh()
     assert operator.window.engine.status("A").engaged
 
@@ -187,7 +191,7 @@ def test_guide_also_releases_the_others(make: Make) -> None:
 
 def test_calibrate_is_only_grey_without_moving_heads(make: Make) -> None:
     operator = make()
-    assert not operator.window.calibration_menu.isEnabled()
+    assert not operator.window.calibrate_action.isEnabled()
     operator = make(A)
     light(operator)
-    assert operator.window.calibration_menu.isEnabled()
+    assert operator.window.calibrate_action.isEnabled()
