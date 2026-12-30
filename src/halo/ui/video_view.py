@@ -28,6 +28,7 @@ class VideoView(QWidget):
         self.message = ""
         """Shown over the picture, for example when the camera is missing."""
         self.area: Area = ()
+        self.other_areas: tuple[Area, ...] = ()
         self.area_edge: QColor | None = QColor(211, 211, 211)
         """Without a colour, the area is only shown by the darker picture around it."""
         self.area_dashed = False
@@ -60,10 +61,11 @@ class VideoView(QWidget):
             self._is_dimmed = dimmed
             self.update()
 
-    def show_area(self, area: Area) -> None:
-        """Darken the picture outside the area. An unfinished area is not shown."""
-        if area != self.area:
-            self.area = area
+    def show_area(self, area: Area, *others: Area) -> None:
+        """Darken the picture outside the area, or outside all of them. An unfinished area is not
+        shown and allows the whole picture."""
+        if (area, others) != (self.area, self.other_areas):
+            self.area, self.other_areas = area, others
             self.update()
 
     def picture_rect(self) -> QRectF:
@@ -120,23 +122,28 @@ class VideoView(QWidget):
         painter.drawText(rect, flags, self.message)
 
     def _paint_area(self, painter: QPainter) -> None:
-        if len(self.area) < MIN_CORNERS:
-            return
-        area = QPolygonF([self.to_widget(*corner) for corner in self.area])
-        area.append(area.first())
-        # Two overlapping shapes in one path: only what is in exactly one of them is filled.
+        areas = (self.area, *self.other_areas)
+        shown: list[QPolygonF] = []
         outside = QPainterPath()
         outside.addRect(self.picture_rect())
-        outside.addPolygon(area)
-        painter.fillPath(outside, QColor(0, 0, 0, 80))
-        if self.area_fill is not None:
+        for corners in areas:
+            if len(corners) < MIN_CORNERS:
+                continue
+            area = QPolygonF([self.to_widget(*corner) for corner in corners])
+            area.append(area.first())
+            shown.append(area)
             inside = QPainterPath()
             inside.addPolygon(area)
-            painter.fillPath(inside, self.area_fill)
+            outside = outside.subtracted(inside)
+            if self.area_fill is not None:
+                painter.fillPath(inside, self.area_fill)
+        if len(shown) == len(areas):
+            painter.fillPath(outside, QColor(0, 0, 0, 80))
         if self.area_edge is not None:
             line = Qt.PenStyle.DashLine if self.area_dashed else Qt.PenStyle.SolidLine
             painter.setPen(QPen(self.area_edge, 2, line))
-            painter.drawPolyline(area)
+            for area in shown:
+                painter.drawPolyline(area)
 
     def paint_overlay(self, painter: QPainter) -> None:
         """Draw on top of the picture. For subclasses."""

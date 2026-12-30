@@ -73,6 +73,12 @@ Halo sends nothing for it: only the click in the picture takes control. A click 
 example outside the allowed area, does not take control. The number keys take and release control. The last
 line of the bar says what to do next.
 
+To aim several moving heads together, hold **Shift** and click their cards; another click with Shift removes one
+again. The next click in the picture, without Shift, aims all of them at the person or position, and they stay
+selected. The bar then belongs to all of them, and "Automatic" or "Position" applies as chosen for the first one.
+When some of them cannot light the target, the others still do, and a note says which ones cannot and why. A
+click on a card without Shift selects only this moving head again.
+
 > **Always click people on the chest, not on the feet or the floor.** Halo is calibrated for the upper
 > body: a click on the chest makes the wash light the person at exactly this place. A click on the floor
 > counts as the chest of someone who stands closer to the camera, so the light misses the person. This
@@ -88,20 +94,22 @@ line of the bar says what to do next.
   until you release the moving head.
 - **The bulb** on the card switches the light off: the wash fades out, but keeps its target and goes on
   following in the dark. Another click lights it again. The bulb is yellow while the light is on.
-- **Maximum brightness** applies at once, and until Halo is closed unless you store it in the settings.
+- **Maximum brightness** applies at once, and until Halo is closed unless you store it in the settings. With
+  several selected moving heads, a change gives all of them the same value.
 - **The gear** opens and closes the settings beside the picture: waiting time or reserve
-  ([see below](#waiting-time)), fade times, and whether the wash moves in the dark or lit. They belong to the
-  selected moving head. Changes apply at once, and until Halo is closed unless you store them, together with
-  the maximum brightness.
+  ([see below](#waiting-time)), fade times, and whether the wash moves in the dark or lit. They belong to one
+  moving head, so the gear is disabled while several are selected. Changes apply at once, and until Halo is
+  closed unless you store them, together with the maximum brightness.
 - **Release:** the wash fades out, following ends, and the lighting software controls the moving head again.
   **Release all** at the top right does this for all moving heads. A released moving head is no longer
   selected, so an accidental click in the picture does not take control again: click its card first.
 
 Every person who is detected has a white box. It has the colour of the moving head and its name while it
-follows the person; a lit position has a square. A cone of light leads from the card of the selected moving
-head to its target. All of this is grey while the light is off.
+follows the person; a lit position has a square. A cone of light leads from the card of each selected
+moving head to its target. All of this is grey while the light is off.
 
 The name of the selected moving head is shown at the mouse pointer in its colour, also while it is still free.
+With several, all names are shown in the colour of the first one.
 Without a name, a click aims no moving head. In "Automatic", the person whom a click would choose is
 highlighted. A click on the name of another moving head in the picture aims the selected one at the same
 person or position. To select another moving head, click its card. When a click cannot be used, a note beside

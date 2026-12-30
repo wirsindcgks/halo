@@ -69,3 +69,21 @@ def test_picture_outside_the_area_is_darkened_and_the_edge_is_light_grey(view: V
     assert max(level(0.25 + d / size, 0.5) for d in (-1, 0, 1)) > 205
     view.show_area(((0.25, 0.25), (0.75, 0.25)))
     assert view.grab().toImage().pixelColor(5, 5).red() == 200
+
+
+def test_only_the_picture_outside_all_areas_is_darkened(view: VideoView) -> None:
+    view.show_frame(Frame(np.full((100, 100, 3), 200, dtype=np.uint8), 1.0))
+    left = ((0.1, 0.1), (0.6, 0.1), (0.6, 0.9), (0.1, 0.9))
+    right = ((0.4, 0.1), (0.8, 0.1), (0.8, 0.9), (0.4, 0.9))
+
+    def levels() -> list[int]:
+        shot = view.grab().toImage()
+        size = shot.width()
+        return [shot.pixelColor(round(x * size), size // 2).red() for x in (0.2, 0.5, 0.7, 0.9)]
+
+    view.show_area(left)
+    assert levels() == [200, 200, 137, 137]
+    view.show_area(left, right)  # They overlap in the middle.
+    assert levels() == [200, 200, 200, 137]
+    view.show_area(left, ())  # The second moving head may go everywhere.
+    assert levels() == [200] * 4

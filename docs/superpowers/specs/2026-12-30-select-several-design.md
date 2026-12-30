@@ -32,9 +32,14 @@ the other. In a running show, one click should be enough.
 - **The bar belongs to all selected moving heads (chosen by the owner):** what is highlighted is what changes.
 - The bar belongs to the one selected last: less to change, but it is easy to mix up who is being adjusted.
 
-## Left to the builder
+## Details
 
-- What the bar shows while the brightness values differ, and whose allowed area and cone of light are drawn.
+- A moving head that is added takes over the mode of the first one, so that the mode does not change when the
+  first one leaves.
+- While the brightness values differ, the bar shows the range, for example "40–100 %".
+- Each selected moving head has its cone of light. The picture is dark only where none of them may go.
+- A click on the name tag of a selected moving head sends the others there. When all are already there, it
+  counts as the place of the click, as with a single one.
 - The engine aims each moving head separately, so that one refused target does not stop the others.
 
 ## Not part of this
