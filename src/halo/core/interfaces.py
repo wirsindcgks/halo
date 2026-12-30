@@ -42,21 +42,31 @@ class Detection:
     """From 0 (unsure) to 1 (sure)."""
 
 
+TARGET_SHARE = 1 / 3
+"""How far below the top edge of a person the target is, in shares of their height. This is the
+chest, where the operator also clicks for the calibration."""
+
+
 @dataclass(frozen=True)
 class Person:
     """A detected person who keeps the same number across frames."""
 
     id: int
     box: Detection
+    """As it was detected."""
+    edges: tuple[float, float] | None = None
+    """The upper and lower edge of the person, calmer than those of the box: its lower one jumps
+    when the legs are not detected. `None`: those of the box."""
 
     @property
     def x(self) -> float:
-        """The target is the centre of the box, not the feet: people may stand behind a lectern."""
+        """The target is the chest, not the feet: people may stand behind a lectern."""
         return (self.box.left + self.box.right) / 2
 
     @property
     def y(self) -> float:
-        return (self.box.top + self.box.bottom) / 2
+        top, bottom = self.edges or (self.box.top, self.box.bottom)
+        return top + TARGET_SHARE * (bottom - top)
 
 
 @dataclass(frozen=True)

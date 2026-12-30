@@ -37,17 +37,57 @@ MAX_MISSING = 2
 POSITION_GAIN = 0.7
 SPEED_GAIN = 0.3
 """How much one detection changes the estimated position and speed."""
+HEIGHT_SHRINK_TIME = 2.0
+"""Time constant for a box that becomes shorter: mostly, only the legs were not detected."""
+HEIGHT_GROW_AFTER = 0.2
+"""So long a box has to stay taller until the height follows, in seconds: it can be a shadow."""
+HEIGHT_GROW_TIME = 0.3
+"""Time constant for it afterwards."""
+USUAL_HEIGHT_TIME = 4.0
+"""Time constant for the usual height of a person, who can walk to the front or stand up."""
+PLAUSIBLE = (0.02, 0.05)
+"""Between these differences to the expected lower edge, in heights, the detected one loses its
+influence. Below, the trembling of both edges partly cancels out. Keep it small: with these values,
+the lower edge can move the target at once by 1 % of the height at most, however far it jumps."""
+MAX_HEIGHT = 1.1
+"""How tall a person can become at once, in shares of the usual height."""
 _numbers = itertools.count(1)
 """Shared by all trackers, so that a number never means another person after a camera change."""
+
+
+class _Height:
+    """The height of a person, which stays calm when the lower edge of the box jumps."""
+
+    def __init__(self, height: float, now: float) -> None:
+        self.value = height
+        self._usual = height
+        self._time = now
+        self._taller_since: float | None = None
+
+    def update(self, height: float, now: float) -> None:
+        elapsed, self._time = now - self._time, now
+        self._usual += _share(elapsed, USUAL_HEIGHT_TIME) * (height - self._usual)
+        if height <= self.value:
+            self._taller_since = None
+            self.value += _share(elapsed, HEIGHT_SHRINK_TIME) * (height - self.value)
+            return
+        if self._taller_since is None:
+            self._taller_since = now
+        if now - self._taller_since >= HEIGHT_GROW_AFTER:
+            wanted = max(min(height, MAX_HEIGHT * self._usual), self.value)
+            self.value += _share(elapsed, HEIGHT_GROW_TIME) * (wanted - self.value)
 
 
 class _Track:
     def __init__(self, number: int, box: Detection, now: float) -> None:
         self.number = number
         self.box = box
+        self.edges = (box.top, box.bottom)
+        """Of the person, see `Person.edges`."""
         self.seen = now
         self.count = 1
         """Number of detections."""
+        self.height = _Height(box.bottom - box.top, now)
         self._centre = _centre(box)
         self._speed = np.zeros(2)
 
@@ -64,6 +104,13 @@ class _Track:
             error = _centre(box) - expected
             self._centre = expected + POSITION_GAIN * error
             self._speed = self._speed + SPEED_GAIN * error / elapsed
+        self.height.update(box.bottom - box.top, now)
+        height = self.height.value
+        off = box.bottom - (box.top + height)
+        low, high = PLAUSIBLE
+        trust = min(max((high - abs(off) / max(height, 1e-9)) / (high - low), 0.0), 1.0)
+        top = box.top + trust * off / 2
+        self.edges = (top, top + height)
         self.box = box
         self.seen = now
         self.count += 1
@@ -88,7 +135,11 @@ class Tracker:
             seen = [track.box for track in self._tracks if track.seen == now]
             if not any(_share_inside(box, other) >= SAME_PERSON for other in seen):
                 self._tracks.append(_Track(next(_numbers), box, now))
-        return [Person(track.number, track.box) for track in self._tracks if track.seen == now]
+        return [
+            Person(track.number, track.box, track.edges)
+            for track in self._tracks
+            if track.seen == now
+        ]
 
     def missing(self, detections: list[Detection], now: float) -> list[Detection]:
         """Return where the persons should be for whom there is no sure detection, those seen last
@@ -150,6 +201,11 @@ def _distinct(boxes: list[Detection]) -> list[Detection]:
         if not kept or _overlaps(_corners([box]), _corners(kept)).max() < SAME_BOX:
             kept.append(box)
     return kept
+
+
+def _share(elapsed: float, time_constant: float) -> float:
+    """How much of a difference is gone after this time."""
+    return 1 - math.exp(-max(elapsed, 0.0) / time_constant)
 
 
 def _coasted(elapsed: float) -> float:
