@@ -173,7 +173,9 @@ class HeadControl:
                 ):
                     self._phase = _Phase.LIT
             case _Phase.LIT:
-                if self._light:
+                if self._external_dimmer:
+                    pass  # The level stays 0, so that no fade delays the next step.
+                elif self._light:
                     step = self._fade_step(self.settings.fade_in, elapsed)
                     self._level = min(self._level + step, self.settings.max_brightness)
                 else:
