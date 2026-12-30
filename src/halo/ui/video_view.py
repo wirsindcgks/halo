@@ -1,5 +1,7 @@
 """Shows the camera picture and reports clicks as relative positions."""
 
+import math
+
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (
     QColor,
@@ -148,19 +150,23 @@ class VideoView(QWidget):
     def paint_overlay(self, painter: QPainter) -> None:
         """Draw on top of the picture. For subclasses."""
 
-    def paint_label(self, painter: QPainter, at: QPointF, gap: float, text: str) -> None:
+    def paint_label(self, painter: QPainter, at: QPointF, gap: float, text: str) -> QRectF:
         """Draw a text that can be read on every picture, beside the point: on its right, or on its
-        left when there is no space."""
-        box = painter.fontMetrics().size(0, text)
-        rect = QRectF(at.x() + gap, at.y() - gap, box.width() + 14, box.height() + 6)
+        left when there is no space. Returns where it is."""
+        wrap = Qt.TextFlag.TextWordWrap
+        room = QRectF(0, 0, self.width() - 15, self.height())
+        box = painter.boundingRect(room, wrap, text)
+        rect = QRectF(at.x() + gap, at.y() - gap, math.ceil(box.width()) + 15, box.height() + 6)
         if rect.right() > self.width():
             rect.moveRight(at.x() - gap)
+            rect.moveLeft(max(rect.left(), 0.0))
         rect.moveBottom(min(rect.bottom(), self.height()))
         shape = QPainterPath()
         shape.addRoundedRect(rect, 4, 4)
         painter.fillPath(shape, QColor(0, 0, 0, 170))
         painter.setPen(Qt.GlobalColor.white)
-        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
+        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter | wrap, text)
+        return rect
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton or self._image is None:

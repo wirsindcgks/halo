@@ -168,3 +168,16 @@ def test_picture_keeps_its_height_and_the_hint_is_in_the_bar(make: Make) -> None
     assert "Click a person" in operator.bar().hint.text()
     QApplication.processEvents()
     assert operator.window.video.height() == height
+
+
+def test_control_button_takes_the_keys_back_from_a_field(make: Make) -> None:
+    operator = make(HEAD)
+    open_settings(operator)
+    operator.window.activateWindow()
+    panel = operator.window.wash_panel
+    assert panel is not None
+    panel.fade_in.setFocus()
+    operator.wait_for(lambda: QApplication.focusWidget() is panel.fade_in)
+    operator.bar().control_button.click()
+    assert operator.window.engine.status("A").engaged
+    assert QApplication.focusWidget() is not panel.fade_in

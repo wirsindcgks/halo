@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -87,3 +87,13 @@ def test_only_the_picture_outside_all_areas_is_darkened(view: VideoView) -> None
     assert levels() == [200, 200, 200, 137]
     view.show_area(left, ())  # The second moving head may go everywhere.
     assert levels() == [200] * 4
+
+
+@pytest.mark.parametrize("x", [10, 240, 390])
+@pytest.mark.parametrize("words", [3, 40])
+def test_label_stays_inside_the_picture(view: VideoView, x: int, words: int) -> None:
+    image = QImage(400, 400, QImage.Format.Format_RGB32)
+    painter = QPainter(image)
+    rect = view.paint_label(painter, QPointF(x, 200), 10, "moving head " * words)
+    painter.end()
+    assert rect.left() >= 0 and rect.right() <= 400

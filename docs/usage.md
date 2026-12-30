@@ -112,7 +112,8 @@ The name of the selected moving head is shown at the mouse pointer in its colour
 With several, all names are shown in the colour of the first one.
 Without a name, a click aims no moving head. In "Automatic", the person whom a click would choose is
 highlighted. A click on the name of another moving head in the picture aims the selected one at the same
-person or position. To select another moving head, click its card. When a click cannot be used, a note beside
+person or position. With several selected, a click on the name of one of them sends the others there. To
+select another moving head, click its card. When a click cannot be used, a note beside
 it says why, for example outside the allowed area.
 
 To place the cards, for example where the moving heads hang, click **Arrange** at the bottom right, drag

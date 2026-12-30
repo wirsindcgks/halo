@@ -135,6 +135,10 @@ class HeadBar(QFrame):
         self.brightness.setToolTip(self._text("wash.note"))
         self.brightness.setAccessibleName(self._text("wash.max_brightness"))
         self.brightness.valueChanged.connect(self._change_brightness)
+        # Several can have different values. A click then sets the one shown, also without a change.
+        self.brightness.sliderReleased.connect(
+            lambda: self._change_brightness(self.brightness.value())
+        )
         self.percent_label = QLabel()
         self.percent_label.setAlignment(Qt.AlignmentFlag.AlignRight)
         self.settings_button = QPushButton(icon("settings"), "")

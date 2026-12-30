@@ -37,8 +37,11 @@ the other. In a running show, one click should be enough.
 - A moving head that is added takes over the mode of the first one, so that the mode does not change when the
   first one leaves.
 - While the brightness values differ, the bar shows the range, for example "40–100 %".
-- Each selected moving head has its cone of light. The picture is dark only where none of them may go.
-- A click on the name tag of a selected moving head sends the others there. When all are already there, it
+  A click on the slider gives all of them the value it shows.
+- Each selected moving head has its cone of light. The picture is dark only where none of them may go. One that
+  cannot be used does not count for this, and its name is not shown at the mouse pointer.
+- A click on the name tag of a selected moving head sends the others there; it keeps its light and goes on
+  following. When all are already there, it
   counts as the place of the click, as with a single one.
 - The engine aims each moving head separately, so that one refused target does not stop the others.
 

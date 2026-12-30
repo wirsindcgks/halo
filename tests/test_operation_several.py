@@ -11,7 +11,7 @@ from test_operation import engaged, note, selected, tag
 from test_operation_persons import LEFT, RIGHT, play, video
 
 from halo.core.devices import MovingHead
-from halo.core.settings import VideoSource
+from halo.core.settings import VideoSource, WashSettings
 
 __all__ = ["video"]
 
@@ -142,8 +142,8 @@ def test_control_button_belongs_to_all(make: Make) -> None:
     assert selected(operator) == "A + B"
     assert operator.bar().control_button.text() == "Release"
     operator.bar().control_button.click()
-    assert operator.window.engine.all_released or not engaged(operator, "A")
-    assert not engaged(operator, "B") and not selected(operator)
+    assert not engaged(operator, "A") and not engaged(operator, "B")
+    assert not selected(operator)
 
 
 def test_taking_control_on_the_card_or_with_the_key_selects_only_this_one(make: Make) -> None:
@@ -213,3 +213,81 @@ def test_removed_moving_head_leaves_the_selection(make: Make) -> None:
     shift_click(operator, "A", "B", "C")
     operator.window.change_config(replace(operator.window.config, heads=(B, C)))
     assert selected(operator) == "B + C"
+
+
+def test_name_of_a_selected_one_does_not_darken_it(make: Make) -> None:
+    slow = WashSettings(wait_time=0, fade_in=0, fade_out=1)
+    operator = make(replace(A, settings=slow), B)
+    for name, x in (("A", 0.4), ("B", 0.7)):
+        click(operator, name)
+        operator.click(x, 0.5)
+    operator.wait_for(lambda: operator.last_dimmer("A") == 1)
+    shift_click(operator, "A")
+    operator.click(*tag(operator, "A"))
+    assert not operator.window.engine.status("A").moving
+    assert position(operator, "B") == position(operator, "A")
+
+
+def test_name_of_a_selected_one_keeps_it_following(make: Make, video: VideoSource) -> None:
+    operator = make(A, B)
+    operator.detector = FakePersonDetector([RIGHT])
+    play(operator, video)
+    operator.wait_for(lambda: len(operator.window.video.persons) == 1)
+    click(operator, "A")
+    operator.click(0.7, 0.3)
+    person = operator.window.engine.status("A").person
+    assert person is not None
+    click(operator, "B")
+    operator.bar().position_button.click()
+    shift_click(operator, "A")
+    operator.click(*tag(operator, "A"))
+    status = operator.window.engine.status
+    assert status("A").person == person
+    assert status("B").person is None and status("B").active
+
+
+def test_place_can_be_corrected_beside_one_that_cannot_be_used(make: Make) -> None:
+    operator = make(B, MovingHead("E", profile="Lightkey"))
+    click(operator, "B")
+    operator.click(0.5, 0.5)
+    shift_click(operator, "E")
+    x, y = tag(operator, "B")
+    operator.click(x, y)
+    assert position(operator, "B") == pytest.approx((x, y), abs=0.01)
+
+
+def test_brightness_shown_by_the_slider_can_be_set_for_all(make: Make) -> None:
+    operator = make(A, B)
+    click(operator, "B")
+    operator.bar().brightness.setValue(40)
+    click(operator, "A")
+    shift_click(operator, "B")
+    operator.bar().brightness.sliderReleased.emit()  # Clicked without moving it.
+    assert operator.window.engine.settings("B").max_brightness == 1
+
+
+def test_one_that_cannot_be_used_does_not_change_the_area(make: Make) -> None:
+    operator = make(A, MovingHead("E", profile="Lightkey"))
+    shift_click(operator, "A", "E")
+    operator.refresh()
+    assert operator.window.video.area == A.area
+    assert operator.window.video.other_areas == ()
+
+
+def test_release_all_ends_the_whole_selection(make: Make) -> None:
+    operator = make(A, B)
+    shift_click(operator, "A", "B")
+    operator.click(0.5, 0.5)
+    operator.bar()
+    operator.window.release_all_button.click()
+    assert not selected(operator)
+    assert not engaged(operator, "A") and not engaged(operator, "B")
+
+
+def test_works_with_the_list_of_a_narrow_window(make: Make) -> None:
+    operator = make(A, B)
+    operator.window.resize(400, 700)
+    shift_click(operator, "A", "B")
+    assert selected(operator) == "A + B"
+    operator.click(0.5, 0.5)
+    assert engaged(operator, "A") and engaged(operator, "B")

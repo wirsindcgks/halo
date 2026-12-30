@@ -142,20 +142,20 @@ class OperationVideo(VideoView):
             for tag, name in reversed(self._tags):  # The one painted last is on top.
                 if tag.adjusted(-reach, -reach, reach, reach).contains(at):
                     named = next((target for target in self.targets if target.name == name), None)
-                    return None if named is None or self._is_reached(named) else named
+                    if named is None or named.name not in self._selected:
+                        return named
+                    # Then the click stands for its own place, to correct the position.
+                    return None if self.aimed_at(named).issuperset(self._selected) else named
         return None
 
-    def _is_reached(self, target: Target) -> bool:
-        """A click on its name then stands for the place of the click, to correct the position."""
-        if target.name not in self._selected:
-            return False
-        there = {
+    def aimed_at(self, target: Target) -> set[str]:
+        """The moving heads that have this target."""
+        return {
             other.name
             for other in self.targets
             if other.person == target.person
             and (target.person is not None or other.position == target.position)
         }
-        return there.issuperset(self._selected)
 
     def choice_at(self, x: float, y: float) -> Person | None:
         """The person a click there means: in their box, or on a name above it."""
@@ -643,11 +643,13 @@ class OperationView(QWidget):
         self.bar.show_head(shown)
         self.video.show_targets(targets)
         self.video.show_grid(self.layer.grid)
-        areas = [self._heads[name].area for name in self._selected]
+        # One that cannot be used goes nowhere.
+        usable = tuple(name for name in self._selected if parts[name].usable)
+        areas = [self._heads[name].area for name in usable or self._selected]
         self.video.show_area(*(areas or [()]))
         can_choose = not self.layer.is_arranging and self._waiting is None
         self.video.show_next(
-            self._selected,
+            usable,
             shown.colour if shown is not None and shown.usable and can_choose else None,
             self._mode,
         )
@@ -768,6 +770,10 @@ class OperationView(QWidget):
         """Take control of those that are still free. When there is none, release all."""
         if self._waiting is not None:
             return
+        if len(self._selected) == 1:
+            self._switch(self._selected[0])
+            return
+        self.video.clear_note()
         states = {name: self._engine.status(name) for name in self._selected}
         free = [
             name
@@ -857,13 +863,18 @@ class OperationView(QWidget):
         if not self._selected:
             return self._text("click.not_selected")
         person = self.video.choice_at(x, y) if self._mode is Mode.AUTOMATIC else None
+        there: set[str] = set()
         if person is None:
             other = self.video.target_at(x, y)
             if other is not None:
                 x, y = other.position  # The name stands for the place below it.
+                there = self.video.aimed_at(other)
         # One that cannot be used does not stop the others.
         refused: dict[str, list[str]] = {}
         for name in self._selected:
+            if name in there:  # Aiming it again would darken it, or end the following.
+                self._engine.set_light(name, True)
+                continue
             reason = self._aim(name, x, y, person)
             if reason:
                 refused.setdefault(reason, []).append(name)
