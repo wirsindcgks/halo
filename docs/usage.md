@@ -4,18 +4,21 @@
 
 On the first start, Halo leads you through steps 1 to 3. Later, all of them are in the toolbar at the top:
 **Live** shows the picture, where you operate the moving heads, and **Camera**, **Moving heads** and
-**Calibrate** take its place. The button of the current page is highlighted. When you leave a page with
-unsaved changes, Halo asks whether to save them.
+**Calibrate** take its place. The button of the current page is highlighted. Halo saves
+your changes by itself: choices and switches at once, numbers when they rest for a moment, and texts when you
+press Enter or leave the field. The Esc key leads one page back.
 
 Click **Camera**. The camera must not move or zoom afterwards; if it does, calibrate again. The
 address of a network camera looks like `rtsp://192.168.0.10:554/stream`; it is in the manual of the
 camera. A user name and password go in front of the host: `rtsp://user:password@192.168.0.10:554/stream`.
-Halo stores them in the configuration file as plain text.
+Halo stores them in the configuration file as plain text. Until you have entered an address or a file, Halo
+keeps the camera it had before.
 
 ## 2. Create the moving heads
 
-Click **Moving heads** and then **Add**. A click on a moving head in the list opens it. Nothing changes before
-you click **Save**. For Lightkey, see [Set up Lightkey](lightkey.md).
+Click **Moving heads** and then **Add**. Halo creates the moving head as soon as you have entered its name.
+A click on a moving head in the list opens it. Values that cannot be used, such as a name that is already
+taken, are not saved; the reason is at the top of the page. For Lightkey, see [Set up Lightkey](lightkey.md).
 
 ![The settings of the moving head W1](images/moving-head.png)
 
@@ -28,15 +31,16 @@ the old calibration points are wrong: calibrate the moving head again.
 ## 3. Calibrate each moving head
 
 Click **Calibrate** and choose the moving head. Halo learns here which pan, tilt and zoom belong to a
-position in the picture. The calibration takes the place of the picture until you click "Done".
+position in the picture. The calibration takes the place of the picture until you click **Live** or
+another page in the toolbar.
 
 If Halo controls moving heads, choosing one here releases all of them, as "Release all" does. The calibration
 starts by itself as soon as all washes have faded out; until then, no moving head can be taken over. After
 the calibration, all of them stay released, so that no light comes on unexpectedly.
 
 **The wash goes on at once** and moves to the middle of its pan and tilt range, so that you see where it
-points. It stays on during the whole calibration. "Done" and "Release all" end the calibration and switch the
-wash off.
+points. It stays on during the whole calibration. Leaving the page, the Esc key and "Release all" end the
+calibration and switch the wash off.
 
 ![Calibration: the wash lights the person at point 2](images/calibrate-points.png)
 

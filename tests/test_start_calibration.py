@@ -54,7 +54,7 @@ def test_calibration_starts_when_all_washes_have_faded_out(make: Make) -> None:
     first = next(i for i, (name, _) in enumerate(sent) if name == "B")
     assert next(v.dimmer for name, v in reversed(sent[:first]) if name == "A") == 0
     assert operator.output.released[0] == "A"
-    calibration.done_button.click()
+    window.live_action.trigger()
     operator.refresh()
     assert window.engine.all_released
     assert "calibration of" not in shown_texts(operator)
@@ -146,13 +146,15 @@ def test_window_closes_while_halo_waits(make: Make) -> None:
     assert calibration_of(operator) is None
 
 
-def test_unsaved_changes_release_nothing(make: Make, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_values_that_cannot_be_used_release_nothing(
+    make: Make, monkeypatch: pytest.MonkeyPatch
+) -> None:
     operator = make(A)
     light(operator)
     operator.window.source_action.trigger()
     settings = operator.window._settings  # pyright: ignore[reportPrivateUsage]
     assert settings is not None
-    monkeypatch.setattr(settings, "leave", lambda: False)  # "Cancel" in the question.
+    monkeypatch.setattr(settings, "leave", lambda: False)  # "Stay" in the question.
     choose(operator, 0)
     operator.refresh()
     assert operator.window.engine.status("A").engaged and settings.isVisible()

@@ -149,12 +149,10 @@ class CalibrationView(QWidget):
         state.addWidget(self._state_icon, 0, Qt.AlignmentFlag.AlignTop)
         state.addWidget(self.warning, 1)
         state.addWidget(self._good, 1)
-        self.done_button = self._button("", "calibration.done")
-        self.done_button.clicked.connect(self.finish)
 
         self.title = ShortLabel(self._text("calibration.title", name=head.name))
         self.title.setStyleSheet("font-size: 18px; font-weight: 600")
-        self._top = top = QHBoxLayout()
+        top = QHBoxLayout()
         top.setSpacing(12)
         top.addWidget(colour_bar(colour, 28))
         top.addWidget(self.title, 1)
@@ -167,7 +165,6 @@ class CalibrationView(QWidget):
         side.addWidget(segment((self.edit_points, self.edit_area)))
         side.addLayout(state)
         side.addWidget(self._pages, 1)
-        side.addWidget(self.done_button)
         self._layout = layout = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(8)
@@ -209,10 +206,6 @@ class CalibrationView(QWidget):
         self._controls.setMaximumWidth(MAX_WIDTH if narrow else SIDE_WIDTH)
         if narrow != self._is_narrow:
             self._is_narrow = narrow
-            # Beside the title, "Done" leaves its row to the values.
-            old, new = (self._side, self._top) if narrow else (self._top, self._side)
-            old.removeWidget(self.done_button)
-            new.addWidget(self.done_button)
             self._side.setSpacing(8 if narrow else 14)
             self._side.setContentsMargins(*((16, 10, 16, 10) if narrow else (20, 16, 20, 20)))
         self.view.setMinimumHeight(180)
