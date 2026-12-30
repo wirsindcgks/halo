@@ -27,6 +27,14 @@ def closest_edge(area: Area, x: float, y: float) -> tuple[int, float]:
     return distances.index(distance), distance
 
 
+def nearest_inside(area: Area, x: float, y: float) -> tuple[float, float]:
+    """The position itself or, when it is outside, the nearest one on the edge."""
+    if contains(area, x, y):
+        return x, y
+    places = [_nearest_on_edge((x, y), start, end) for start, end in _edges(area)]
+    return min(places, key=lambda place: math.dist((x, y), place))
+
+
 def crosses_itself(area: Area) -> bool:
     edges = _edges(area)
     return any(
@@ -55,10 +63,16 @@ def _cross(
 def _distance_to_edge(
     point: tuple[float, float], start: tuple[float, float], end: tuple[float, float]
 ) -> float:
+    return math.dist(point, _nearest_on_edge(point, start, end))
+
+
+def _nearest_on_edge(
+    point: tuple[float, float], start: tuple[float, float], end: tuple[float, float]
+) -> tuple[float, float]:
     edge = (end[0] - start[0], end[1] - start[1])
     length = edge[0] ** 2 + edge[1] ** 2
     along = 0.0
     if length > 0:
         along = ((point[0] - start[0]) * edge[0] + (point[1] - start[1]) * edge[1]) / length
         along = min(max(along, 0.0), 1.0)
-    return math.dist(point, (start[0] + along * edge[0], start[1] + along * edge[1]))
+    return start[0] + along * edge[0], start[1] + along * edge[1]

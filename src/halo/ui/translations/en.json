@@ -230,7 +230,7 @@
   "head.addresses_note": "Halo fills in the addresses from the target program and the name. Change them only for your own OSC profiles.",
   "advanced.smoothing_detail": "Strong is calm, but slower.",
   "advanced.lead_time_detail": "Aims ahead of walking persons. Raise it if the light lags behind.",
-  "advanced.loss_time_detail": "After it, the wash fades out.",
+  "advanced.loss_time_detail": "How long the wash looks for a person who is not detected. After it, it stays lit there.",
   "advanced.min_rate_detail": "When the person detection has fewer FPS",
   "head.dimmer": "Dimmer",
   "head.dimmer_halo": "Halo",

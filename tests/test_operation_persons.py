@@ -110,7 +110,8 @@ def test_person_is_followed_in_the_dark_until_they_are_lost(make: Make, video: V
     advanced = replace(operator.window.config.advanced, resolution=320, loss_time=0.2)
     operator.window.change_config(replace(operator.window.config, advanced=advanced))
     operator.wait_for(lambda: operator.card("A").state_label.text() == "Person lost")
-    assert not operator.card("A").quick_button.isEnabled()
+    status = operator.window.engine.status("A")
+    assert (status.active, status.light, status.person) == (True, False, None)
 
 
 def test_click_beside_the_persons_lights_the_position(make: Make, video: VideoSource) -> None:
