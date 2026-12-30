@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -12,7 +13,7 @@ from PySide6.QtWidgets import (
 from halo.core.settings import Acceleration, AdvancedSettings, ModelSize
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
-from halo.ui.widgets import WheelBlocker, note, set_property, setting, side_by_side, slider_box
+from halo.ui.widgets import WheelBlocker, note, setting, side_by_side, slider_box
 
 CONTROL_WIDTH = 340
 RESOLUTIONS = (320, 480, 640, 800, 960, 1280)
@@ -47,10 +48,9 @@ class AdvancedForm(QWidget):
         self.loss_time = self._slider("loss_time", 0.1, 10, " s", 1)
         self.min_rate = self._slider("min_rate", 1, 60, "", 0)
         explanation = note(self._text("advanced.note"))
-        explanation.setContentsMargins(4, 6, 4, 6)
+        explanation.setContentsMargins(0, 6, 0, 6)
         self._rows.addWidget(explanation)
         self.reset_button = QPushButton(icon("reset"), self._text("advanced.reset"))
-        set_property(self.reset_button, "quiet", True)
         self.reset_button.clicked.connect(self._reset)
         self._rows.addWidget(self.reset_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.show_settings(settings)
@@ -83,8 +83,27 @@ class AdvancedForm(QWidget):
         self._start = self.settings()
 
     def _reset(self) -> None:
-        self._show(AdvancedSettings())
-        self.changed.emit()
+        if self.settings() == AdvancedSettings():
+            return
+        if self.ask_to_reset():
+            self._show(AdvancedSettings())
+            self.changed.emit()
+
+    def ask_to_reset(self) -> bool:
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(self._text("advanced.title"))
+        box.setText(self._text("advanced.confirm_reset"))
+        reset = box.addButton(
+            self._text("advanced.reset_now"), QMessageBox.ButtonRole.DestructiveRole
+        )
+        cancel = box.addButton(self._text("dialog.cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        box.exec()
+        clicked = box.clickedButton()
+        box.deleteLater()
+        return clicked is reset
 
     def _show(self, settings: AdvancedSettings) -> None:
         self.blockSignals(True)  # Not one by one.

@@ -56,7 +56,7 @@ class SourceForm(QWidget):
         for _, row in self._rows:
             rows.addWidget(row)
         self.incomplete_note = note(self._text("source.incomplete"))
-        self.incomplete_note.setContentsMargins(4, 6, 4, 6)
+        self.incomplete_note.setContentsMargins(0, 6, 0, 6)
         rows.addWidget(self.incomplete_note)
         self.kind.currentIndexChanged.connect(self._show_rows)
         self.show_source(source)

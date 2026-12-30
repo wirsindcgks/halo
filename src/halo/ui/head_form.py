@@ -18,6 +18,7 @@ from halo.core.devices import Addresses, InvalidDevice, MovingHead, Range
 from halo.outputs.profile import OscProfile
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
+from halo.ui.theme import MARGIN
 from halo.ui.widgets import Switch, WheelBlocker, heading, note, setting, side_by_side
 
 ADDRESSES = tuple(f.name for f in fields(Addresses))
@@ -200,7 +201,7 @@ class HeadForm(QWidget):
 
 def _rows(page: QWidget) -> QVBoxLayout:
     rows = QVBoxLayout(page)
-    rows.setContentsMargins(0, 0, 8, 16)
+    rows.setContentsMargins(0, 0, 0, MARGIN)
     rows.setSpacing(6)
     return rows
 

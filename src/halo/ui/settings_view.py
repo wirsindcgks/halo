@@ -4,9 +4,8 @@ from collections.abc import Callable, Mapping
 from enum import Enum, auto
 from functools import partial
 
-from PySide6.QtCore import Qt, QTimer, Signal, SignalInstance
+from PySide6.QtCore import QRect, QSize, Qt, QTimer, Signal, SignalInstance
 from PySide6.QtGui import (
-    QIcon,
     QKeyEvent,
     QMouseEvent,
     QResizeEvent,
@@ -15,6 +14,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QMessageBox,
     QPushButton,
     QStackedWidget,
@@ -32,8 +32,8 @@ from halo.ui.head_form import HeadForm
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
 from halo.ui.source_form import SourceForm
-from halo.ui.theme import CAUTION, DARK_TEXT, GOOD, HEAD_COLOURS, WARNING
-from halo.ui.widgets import heading, note, scrolling, set_property
+from halo.ui.theme import CAUTION, DARK_TEXT, GOOD, HEAD_COLOURS, MARGIN, PADDING, WARNING
+from halo.ui.widgets import MAX_WIDTH, heading, note, scrolling_page, set_property
 
 BUTTON_HEIGHT = 44
 SAVE_MS = 400
@@ -43,23 +43,40 @@ SAVE_MS = 400
 class Page(Enum):
     CAMERA = auto()
     HEADS = auto()
+    CALIBRATE = auto()
+    """Which moving head to calibrate. The calibration itself is no page of the settings."""
     HEAD = auto()
     """One moving head."""
     ADDRESSES = auto()
 
 
 NARROW = 528
-CONTENT_WIDTH = 960
-"""In a wide window, longer rows would be hard to read."""
 SHORT_NAME = 22
+ICON_ROOM = 10
+
+
+DESCRIPTIONS = {
+    Page.CAMERA: "settings.camera_note",
+    Page.HEADS: "heads.note",
+    Page.CALIBRATE: "calibration.choose",
+}
+"""Below the titles of the pages in the toolbar."""
 
 
 class HeadRow(QFrame):
-    """One moving head in the list. A click beside the buttons also opens it."""
+    """One moving head in a list. A click beside the buttons also opens it."""
 
     opened = Signal()
 
-    def __init__(self, translator: Translator, head: MovingHead, colour: str) -> None:
+    def __init__(
+        self,
+        translator: Translator,
+        head: MovingHead,
+        colour: str,
+        symbol: str,
+        action: str,
+    ) -> None:
+        """The icon `symbol` and the tooltip `action` say what opening it does."""
         super().__init__()
         text = translator.text
         set_property(self, "panel", True)
@@ -78,33 +95,28 @@ class HeadRow(QFrame):
         try:
             Interpolator(head.points, head)
         except CalibrationError:
+            self.is_calibrated = False
             self.state = QLabel(text("card.not_calibrated"))
             self.state.setStyleSheet(f"color: {CAUTION}")
         else:
+            self.is_calibrated = True
             self.state = QLabel(text("heads.points", count=len(head.points)))
             self.state.setStyleSheet(f"color: {GOOD}")
-        self._calibrate_text = text("menu.calibration")
-        self.calibrate_button = QPushButton(self._calibrate_text)
-        self.calibrate_button.setToolTip(self._calibrate_text)
-        self.calibrate_button.setAccessibleName(f"{self._calibrate_text}: {head.name}")
-        self.edit_button = QPushButton(icon("next"), "")
-        self.edit_button.setToolTip(text("heads.edit", name=head.name))
-        self.edit_button.setAccessibleName(text("heads.edit", name=head.name))
+        self.edit_button = QPushButton(icon(symbol), "")
+        self.edit_button.setIconSize(QSize(20, 20))
+        self.edit_button.setFixedWidth(20 + 2 * ICON_ROOM)
+        self.edit_button.setToolTip(action)
+        self.edit_button.setAccessibleName(action)
+        set_property(self.edit_button, "quiet", True)
         self.edit_button.clicked.connect(self.opened)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(16, 8, 8, 8)
+        # The button has some room around its icon, which is as far from the edge as the rest.
+        layout.setContentsMargins(PADDING, 8, PADDING - ICON_ROOM, 8)
         layout.setSpacing(12)
         layout.addWidget(colour_bar(colour, 36))
         layout.addLayout(texts, 1)
         layout.addWidget(self.state)
-        for button in (self.calibrate_button, self.edit_button):
-            set_property(button, "quiet", True)
-            layout.addWidget(button)
-
-    def set_narrow(self, narrow: bool) -> None:
-        """Leaves more room for the name."""
-        self.calibrate_button.setText("" if narrow else self._calibrate_text)
-        self.calibrate_button.setIcon(icon("calibrate") if narrow else QIcon())
+        layout.addWidget(self.edit_button)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         inside = self.rect().contains(event.position().toPoint())
@@ -166,7 +178,7 @@ class SettingsView(QWidget):
         holder = QWidget()
         holder.setLayout(head)
         holder.setFixedHeight(BUTTON_HEIGHT)
-        head.setContentsMargins(0, 0, 8, 0)
+        head.setContentsMargins(0, 0, 0, 0)
 
         self.source = SourceForm(translator, config.video)
         self.advanced = AdvancedForm(translator, config.advanced)
@@ -176,7 +188,7 @@ class SettingsView(QWidget):
             form.changing.connect(self._save_timer.start)
         camera = QWidget()
         rows = QVBoxLayout(camera)
-        rows.setContentsMargins(0, 0, 8, 16)
+        rows.setContentsMargins(0, 0, 0, MARGIN)
         rows.setSpacing(6)
         rows.addWidget(heading(self._text("source.title")))
         rows.addWidget(self.source)
@@ -196,54 +208,62 @@ class SettingsView(QWidget):
             rows.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
         self.set_locked(locked)
         rows.addStretch()
-        self._list = QWidget()
         self.rows: list[HeadRow] = []
+        self.calibrate_rows: list[HeadRow] = []
         self._is_narrow = False
-        self._list_rows = QVBoxLayout(self._list)
-        self._list_rows.setContentsMargins(0, 0, 8, 16)
-        self._list_rows.setSpacing(8)
+        heads, self._list_rows = _list_page()
+        calibrate, self._calibrate_list_rows = _list_page()
         self._pages = QStackedWidget()
-        self._pages.addWidget(scrolling(camera))
-        self._pages.addWidget(scrolling(self._list))
-        self._body = body = QVBoxLayout()
-        body.setContentsMargins(20, 16, 24, 0)
-        body.setSpacing(12)
-        body.addWidget(holder)
+        self._pages.addWidget(scrolling_page(camera))
+        self._pages.addWidget(scrolling_page(heads))
+        self._pages.addWidget(scrolling_page(calibrate))
+        body = QVBoxLayout(self)
+        # At the right and at the bottom, the pages reach to the edge: they scroll.
+        body.setContentsMargins(MARGIN, 0, 0, 0)
+        body.setSpacing(20)
+        top = QVBoxLayout()
+        top.setContentsMargins(0, 0, MARGIN, 0)
+        top.setSpacing(2)
+        top.addWidget(holder)
+        body.addLayout(top)
+        self.description = note("")
+        """What the page is for. A moving head has the place for its error instead."""
+        self.description.setAlignment(Qt.AlignmentFlag.AlignTop)
+        top.addWidget(self.description)
         self.error = QLabel()
+        self.error.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.error.setStyleSheet(f"color: {WARNING}; font-weight: bold")
         self.error.setWordWrap(True)
-        body.addWidget(self.error)
+        top.addWidget(self.error)
         body.addWidget(self._pages, 1)
 
-        middle = QHBoxLayout()
-        column = QWidget()
-        column.setMaximumWidth(CONTENT_WIDTH)
-        column.setLayout(body)
-        middle.addWidget(column, 1)
-        middle.addStretch()
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        layout.addLayout(middle, 1)
         for button, key in ((self.add_button, "heads.add"), (self.delete_button, "heads.delete")):
             button.setToolTip(self._text(key))
             button.setAccessibleName(self._text(key))
         self._page = Page.CAMERA
-        self._show(page if page is Page.CAMERA or not locked else Page.CAMERA)
+        self._show(Page.CAMERA if locked and page is Page.HEADS else page)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         """In a narrow window, some buttons show only their icons."""
         super().resizeEvent(event)
+        self._fit_description()
         narrow = self.width() < NARROW
         if narrow == self._is_narrow:
             return
         self._is_narrow = narrow
-        self._body.setContentsMargins(*((12, 8, 4, 0) if narrow else (20, 16, 24, 0)))
         self._show_path(self._page)
-        for row in self.rows:
-            row.set_narrow(narrow)
         self.add_button.setText("" if narrow else self._text("heads.add"))
         self.delete_button.setText("" if narrow else self._text("heads.delete"))
+
+    def _fit_description(self) -> None:
+        """As high as the longest text, so that all pages start at the same height."""
+        self.description.ensurePolished()
+        room = QRect(0, 0, self.width() - 2 * MARGIN, MAX_WIDTH)
+        metrics, wrap = self.description.fontMetrics(), Qt.TextFlag.TextWordWrap
+        texts = [self._text(key) for key in DESCRIPTIONS.values()]
+        height = max(metrics.boundingRect(room, wrap, text).height() for text in texts)
+        self.description.setFixedHeight(height)
+        self.error.setMinimumHeight(height)
 
     @property
     def page(self) -> Page:
@@ -269,7 +289,7 @@ class SettingsView(QWidget):
         self._form.addresses_wanted.connect(partial(self._show, Page.ADDRESSES))
         self._form.changed.connect(self.save)
         self._form.changing.connect(self._save_timer.start)
-        self._form_pages = scrolling(self._form), scrolling(self._form.address_page)
+        self._form_pages = scrolling_page(self._form), scrolling_page(self._form.address_page)
         for page in self._form_pages:
             self._pages.addWidget(page)
         self._show(Page.HEAD)
@@ -388,9 +408,6 @@ class SettingsView(QWidget):
         self._heads = heads
         self.heads_changed.emit(heads)
 
-    def _calibrate(self, name: str) -> None:
-        self.calibrate_wanted.emit(name)
-
     def _close_form(self) -> None:
         self._save_timer.stop()
         self._form = None
@@ -401,15 +418,20 @@ class SettingsView(QWidget):
         self._form_pages = ()
 
     def _show(self, page: Page) -> None:
-        if page in (Page.CAMERA, Page.HEADS):
+        if page in (Page.CAMERA, Page.HEADS, Page.CALIBRATE):
             self._close_form()
         if page is Page.HEADS:
             self._fill_list()
+        elif page is Page.CALIBRATE:
+            self._fill_calibrate_list()
         self._page = page
         self.save()  # Also shows what is wrong.
         # Always there for a moving head: nothing may move below the mouse pointer when a text
         # appears during a click.
         self.error.setVisible(self._form is not None)
+        self.description.setVisible(page in DESCRIPTIONS)
+        if page in DESCRIPTIONS:
+            self.description.setText(self._text(DESCRIPTIONS[page]))
         self._pages.setCurrentIndex(list(Page).index(page))
         self._show_path(page)
         self.add_button.setVisible(page is Page.HEADS)
@@ -417,16 +439,14 @@ class SettingsView(QWidget):
 
     def _show_path(self, page: Page) -> None:
         """Where the operator is. The steps before are buttons."""
-        while (item := self._path.takeAt(0)) is not None:
-            widget = item.widget()
-            if widget is not None:
-                widget.hide()
-                widget.deleteLater()
+        _clear(self._path)
         heads = self._text("menu.heads")
         if page is Page.CAMERA:
             steps, last = [], self._text("settings.camera")
         elif page is Page.HEADS:
             steps, last = [], heads
+        elif page is Page.CALIBRATE:
+            steps, last = [], self._text("menu.calibration")
         else:
             at = self._edited
             name = self._text("head.new") if at is None else self._heads[at].name
@@ -451,20 +471,49 @@ class SettingsView(QWidget):
         set_property(self.title, "title", True)
         self._path.addWidget(self.title, 1)
 
+    def _fill_calibrate_list(self) -> None:
+        _clear(self._calibrate_list_rows)
+        self.calibrate_rows = self._make_rows("calibrate", "calibration.title")
+        for row, head in zip(self.calibrate_rows, self._heads, strict=True):
+            row.opened.connect(partial(self.calibrate_wanted.emit, head.name))
+            self._calibrate_list_rows.addWidget(row)
+        self._calibrate_list_rows.addStretch()
+
     def _fill_list(self) -> None:
-        while (item := self._list_rows.takeAt(0)) is not None:
-            widget = item.widget()
-            if widget is not None:
-                widget.hide()
-                widget.deleteLater()
-        self.rows = []
-        for index, head in enumerate(self._heads):
-            row = HeadRow(self._translator, head, HEAD_COLOURS[index % len(HEAD_COLOURS)])
+        _clear(self._list_rows)
+        self.rows = self._make_rows("edit", "heads.edit")
+        for index, row in enumerate(self.rows):
             row.opened.connect(partial(self.open_head, index))
-            row.calibrate_button.clicked.connect(partial(self._calibrate, head.name))
-            row.set_narrow(self._is_narrow)
-            self.rows.append(row)
+            row.state.setHidden(row.is_calibrated)  # Only what is missing.
             self._list_rows.addWidget(row)
         if not self._heads:
             self._list_rows.addWidget(note(self._text("heads.none")))
         self._list_rows.addStretch()
+
+    def _make_rows(self, symbol: str, action: str) -> list[HeadRow]:
+        return [
+            HeadRow(
+                self._translator,
+                head,
+                HEAD_COLOURS[index % len(HEAD_COLOURS)],
+                symbol,
+                self._text(action, name=head.name),
+            )
+            for index, head in enumerate(self._heads)
+        ]
+
+
+def _list_page() -> tuple[QWidget, QVBoxLayout]:
+    page = QWidget()
+    rows = QVBoxLayout(page)
+    rows.setContentsMargins(0, 0, 0, MARGIN)
+    rows.setSpacing(8)
+    return page, rows
+
+
+def _clear(layout: QLayout) -> None:
+    while (item := layout.takeAt(0)) is not None:
+        widget = item.widget()
+        if widget is not None:
+            widget.hide()
+            widget.deleteLater()

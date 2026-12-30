@@ -21,6 +21,7 @@ from halo.core.settings import WashSettings
 from halo.ui.head_card import ShortLabel, colour_bar
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
+from halo.ui.theme import PADDING
 from halo.ui.widgets import MAX_WIDTH, note, scrolling, segment, slider_box
 
 TOUCH_HEIGHT = 44
@@ -107,7 +108,7 @@ class WashPanel(QFrame):
         self.save_button = QPushButton(icon("save"), self._text("wash.save"))
         self.save_button.clicked.connect(self.save_clicked)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 12, 20, 20)
+        layout.setContentsMargins(PADDING, PADDING, PADDING, PADDING)
         layout.setSpacing(12)
         layout.addLayout(head)
         self._scroll = scrolling(content)
