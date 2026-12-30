@@ -67,7 +67,7 @@
   "calibration.pan": "Pan",
   "calibration.tilt": "Tilt",
   "calibration.zoom": "Zoom",
-  "calibration.keys": "Arrow keys move the wash by 1°, with Shift by 0.1°. Dragging to the left or right in a number changes it in small steps.",
+  "calibration.keys": "Arrow keys move the wash by 1°, with Shift by 0.1°. Dragging in a number changes it in small steps: right or up for more, left or down for less.",
   "calibration.saved": "Saved",
   "calibration.delete": "Delete the point",
   "calibration.tip_points": "Click in the picture to set a point. Spread them freely over the stage: at least 4, better 6, the outer ones close to the edge of the allowed area.",
