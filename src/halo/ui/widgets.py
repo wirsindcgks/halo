@@ -16,9 +16,12 @@ from PySide6.QtGui import (
     QResizeEvent,
 )
 from PySide6.QtWidgets import (
+    QAbstractSlider,
+    QAbstractSpinBox,
     QApplication,
     QBoxLayout,
     QCheckBox,
+    QComboBox,
     QDoubleSpinBox,
     QFrame,
     QHBoxLayout,
@@ -124,6 +127,23 @@ def scrolling(content: QWidget) -> QScrollArea:
     area.setStyleSheet("QScrollArea, #content { background: transparent; }")
     area.setWidget(content)
     return area
+
+
+class WheelBlocker(QObject):
+    """The mouse wheel scrolls the page, also with the pointer on a control, and changes no value
+    by accident."""
+
+    def __init__(self, form: QWidget) -> None:
+        super().__init__(form)
+        for kind in (QAbstractSlider, QAbstractSpinBox, QComboBox):
+            for control in form.findChildren(kind):
+                control.installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() != QEvent.Type.Wheel:
+            return False
+        event.ignore()  # So the page gets it.
+        return True
 
 
 class SettingRow(QFrame):

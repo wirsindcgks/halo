@@ -71,7 +71,6 @@ QPushButton[quiet="true"]:hover {{ background: {BUTTON}; }}
 QPushButton[step="true"] {{ font-size: 22px; padding: 0 4px; color: {MUTED}; }}
 QPushButton[step="true"]:hover {{ color: {TEXT}; }}
 QPushButton[quiet="true"]:focus, QPushButton[step="true"]:focus {{ border-color: {MUTED}; }}
-#foot {{ background: {PANEL}; border: none; border-top: 1px solid {BORDER}; }}
 QFrame[segment="true"] {{
     background: {FIELD}; border: 1px solid {BORDER}; border-radius: {RADIUS}px;
 }}
