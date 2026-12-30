@@ -108,8 +108,11 @@ def test_number_is_saved_once_when_it_rests(qapp: QApplication) -> None:
     assert [advanced.loss_time for _, advanced in settings.camera] == [4]
 
 
-def test_start_values_are_saved_together(qapp: QApplication) -> None:
+def test_start_values_are_saved_together(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
     settings = Settings()
+    monkeypatch.setattr(settings.window.advanced, "ask_to_reset", returning(True))
     changed = AdvancedSettings(model=ModelSize.SMALL, resolution=960, loss_time=5)
     settings.window.advanced.show_settings(changed)
     assert settings.camera == []  # Only shown.
@@ -202,7 +205,7 @@ def test_new_head_is_created_with_its_name(qapp: QApplication) -> None:
     settings.window.go(Page.HEADS)
     assert [head.name for head in settings.heads[-1]] == ["A", "B", "D"]
     assert settings.window.rows[2].state.text() == "Not calibrated"
-    assert "4 points" in settings.window.rows[0].state.text()
+    assert settings.window.rows[0].is_calibrated
 
 
 def test_untouched_new_head_is_not_created(qapp: QApplication) -> None:
@@ -342,8 +345,8 @@ def test_settings_are_used_and_lead_to_the_calibration(
     view = opened(operator)
     view.camera_saved.emit(VideoSource(), AdvancedSettings(loss_time=3))
     assert operator.window.config.advanced.loss_time == 3
-    operator.window.heads_action.trigger()
-    view.rows[1].calibrate_button.click()
+    operator.window.calibrate_action.trigger()
+    view.calibrate_rows[1].edit_button.click()
     assert calibrated == ["B"] and settings_of(operator) is None
 
 
@@ -359,7 +362,7 @@ def test_values_that_cannot_be_used_keep_the_settings_open(
     assert view.form is not None
     view.form.name.setText("B")
     monkeypatch.setattr(view, "ask_to_discard", returning(False))
-    window.calibration_menu.actions()[0].trigger()
+    window.calibrate_action.trigger()
     window.live_action.trigger()
     window.close()
     assert settings_of(operator) is view and window.isVisible()
@@ -387,31 +390,34 @@ def calibration_of(operator: Operator) -> CalibrationView | None:
 
 
 @pytest.mark.parametrize("way", ["toolbar", "escape"])
-def test_calibration_from_the_list_leads_back_to_the_list(make: Make, way: str) -> None:
+def test_calibration_leads_back_to_its_page(make: Make, way: str) -> None:
     operator = make(A, B)
     view = opened(operator)
-    operator.window.heads_action.trigger()
-    view.rows[1].calibrate_button.click()
+    operator.window.calibrate_action.trigger()
+    view.calibrate_rows[1].edit_button.click()
     calibration = calibration_of(operator)
     assert calibration is not None and calibration.window() is operator.window
     assert calibration.isVisible() and not operator.window.video.isVisible()
     calibration.changed.emit(replace(B, points=()))
     if way == "toolbar":
-        operator.window.heads_action.trigger()
+        operator.window.calibrate_action.trigger()
     else:
         operator.window.activateWindow()
         assert QTest.qWaitForWindowActive(operator.window)
         QTest.keyClick(calibration, Qt.Key.Key_Escape)
     after = settings_of(operator)
-    assert after is not None and after.page is Page.HEADS
-    assert after.rows[1].state.text() == "Not calibrated"
+    assert after is not None and after.page is Page.CALIBRATE
+    assert after.calibrate_rows[1].state.text() == "Not calibrated"
 
 
-def test_calibration_from_the_menu_leads_back_to_the_picture(make: Make) -> None:
+def test_live_leads_from_the_calibration_to_the_picture(make: Make) -> None:
     operator = make(A, B)
     window = operator.window
-    window.calibration_menu.actions()[0].trigger()
-    window.calibration_menu.actions()[1].trigger()
+    for index in (0, 1):
+        window.calibrate_action.trigger()
+        view = settings_of(operator)
+        assert view is not None
+        view.calibrate_rows[index].edit_button.click()
     calibration = calibration_of(operator)
     assert calibration is not None and "B" in calibration.title.text()
     window.live_action.trigger()

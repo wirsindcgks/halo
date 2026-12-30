@@ -33,9 +33,10 @@ the old calibration points are wrong: calibrate the moving head again.
 
 ## 3. Calibrate each moving head
 
-Click **Calibrate** and choose the moving head. Halo learns here which pan, tilt and zoom belong to a
-position in the picture. The calibration takes the place of the picture until you click **Live** or
-another page in the toolbar.
+Click **Calibrate** and choose the moving head on this page. Halo learns here which pan, tilt and zoom belong
+to a position in the picture. The calibration takes the place of the picture until you click **Live** or
+another page in the toolbar. **Calibrate** and the Esc key end it, too, and show the moving heads again, to go
+on with the next one.
 
 If Halo controls moving heads, choosing one here releases all of them, as "Release all" does. The calibration
 starts by itself as soon as all washes have faded out; until then, no moving head can be taken over. After

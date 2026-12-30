@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QStackedWidget,
     QToolButton,
     QVBoxLayout,
@@ -46,7 +47,17 @@ from halo.ui.head_bar import SHORTCUTS, HeadBar, HintBar, Mode, Shown
 from halo.ui.head_card import BUTTON_HEIGHT, HeadState, describe
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
-from halo.ui.theme import ACCENT, DARK_TEXT, DISABLED, GOOD, LIGHT_OFF, MUTED, WARNING
+from halo.ui.theme import (
+    ACCENT,
+    DARK_TEXT,
+    DISABLED,
+    GOOD,
+    LIGHT_OFF,
+    MARGIN,
+    MUTED,
+    PANEL_RADIUS,
+    WARNING,
+)
 from halo.ui.video_view import VideoView
 from halo.ui.wash_panel import WashPanel
 from halo.ui.widgets import MAX_WIDTH, scrolling
@@ -71,6 +82,8 @@ MIN_WIDTH = 340
 MIN_PICTURE = 180
 COMFORTABLE_PICTURE = 260
 """The settings take the place of the bar rather than making the picture lower than this."""
+ARRANGE_CONTENT = 48
+"""The height of the icon and the text of "Arrange"."""
 MIN_LIST = 72
 GUIDE_HEIGHT = 300
 """The guide for the setup fits into a picture of this height."""
@@ -442,6 +455,13 @@ class OperationView(QWidget):
         self.arrange_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.arrange_button.setIconSize(QSize(20, 20))
         self.arrange_button.setMinimumSize(BUTTON_HEIGHT, BUTTON_HEIGHT)
+        policy = QSizePolicy.Policy
+        self.arrange_button.setSizePolicy(policy.Fixed, policy.Preferred)  # As high as the bar.
+        # Without the padding, the icon would be at the top, far away from its text.
+        beside = (self.bar.height() - ARRANGE_CONTENT) // 2
+        self.arrange_button.setStyleSheet(
+            f"QToolButton {{ padding: {beside}px 14px; border-radius: {PANEL_RADIUS}px; }}"
+        )
         controls = QHBoxLayout()
         controls.setSpacing(8)
         controls.addWidget(self._bars, 1)
@@ -459,10 +479,12 @@ class OperationView(QWidget):
         self.message.setStyleSheet(f"color: {WARNING}; padding: 0 10px 6px 10px")
         self.message.setWordWrap(True)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(8)
+        layout.setContentsMargins(MARGIN, 0, MARGIN, MARGIN)
+        layout.setSpacing(SPACE)
         self._middle = QHBoxLayout()
-        self._middle.setSpacing(8)
+        # As far from everything around the picture as the picture is from the window.
+        self._middle.setSpacing(MARGIN)
+        self._middle.setContentsMargins(0, 0, 0, MARGIN - SPACE)
         self._middle.addWidget(self.video, 1)
         cards = QWidget()
         self._card_rows = QVBoxLayout(cards)
@@ -514,7 +536,7 @@ class OperationView(QWidget):
         if panel is not None:
             bars = self.bar.height() + SPACE
             wanted = panel.full_height
-            free = height - 3 * SPACE
+            free = height - 2 * MARGIN
             shows_bars = size is Size.MEDIUM and free - bars - wanted >= COMFORTABLE_PICTURE
             if size is Size.MEDIUM:
                 panel.setFixedHeight(min(wanted, free - MIN_PICTURE))
@@ -528,7 +550,7 @@ class OperationView(QWidget):
         self._card_list.setVisible(narrow and panel is None)
         if narrow:
             # The same height without a selection, so that the picture does not jump.
-            rest = height - self.bar.height() - MIN_LIST - 4 * SPACE
+            rest = height - self.bar.height() - MIN_LIST - 2 * MARGIN - SPACE
             wanted = GUIDE_HEIGHT if self.needs_setup else min(round(width * 9 / 16), rest)
             self.video.setFixedHeight(max(wanted, MIN_PICTURE))
         else:

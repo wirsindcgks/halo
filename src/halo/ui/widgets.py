@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from halo.ui.theme import ACCENT, DARK_TEXT, DISABLED, MUTED, TEXT
+from halo.ui.theme import ACCENT, DARK_TEXT, DISABLED, MARGIN, MUTED, PADDING, SCROLL_BAR, TEXT
 
 ROW_HEIGHT = 58
 LABEL_WIDTH = 190
@@ -116,9 +116,30 @@ def set_property(widget: QWidget, name: str, value: bool) -> None:
         widget.style().polish(widget)
 
 
+class _PageArea(QScrollArea):
+    """Reaches to the edge of the window. The scroll bar appears in the margin, so that the content
+    keeps its width and its distance to the edge."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.verticalScrollBar().rangeChanged.connect(self._fit)
+        self._fit(0, 0)
+
+    def _fit(self, low: int, high: int) -> None:
+        self.setViewportMargins(0, 0, MARGIN - SCROLL_BAR if high > low else MARGIN, 0)
+
+
+def scrolling_page(content: QWidget) -> QScrollArea:
+    """Like `scrolling`, for a page as wide as the window."""
+    return _scroll_in(_PageArea(), content)
+
+
 def scrolling(content: QWidget) -> QScrollArea:
     """A low window scrolls the content instead of becoming higher."""
-    area = QScrollArea()
+    return _scroll_in(QScrollArea(), content)
+
+
+def _scroll_in(area: QScrollArea, content: QWidget) -> QScrollArea:
     area.setWidgetResizable(True)
     area.setFrameShape(QFrame.Shape.NoFrame)
     area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -164,7 +185,7 @@ class SettingRow(QFrame):
         if detail:
             texts.addWidget(note(detail))
         self._layout = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
-        self._layout.setContentsMargins(16, 8, 16, 8)
+        self._layout.setContentsMargins(PADDING, 8, PADDING, 8)
         self._layout.setSpacing(24)
         self._layout.addLayout(texts, 1)
         if width:
