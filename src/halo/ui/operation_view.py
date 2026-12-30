@@ -399,6 +399,8 @@ class OperationView(QWidget):
     """The current settings of the moving head are to be stored."""
     card_moved = Signal(str, object)
     arranging_done = Signal()
+    click_done = Signal(float, float, object, str, str)
+    """For the recording: the place, the selected moving heads, the mode and why it was refused."""
 
     def __init__(self, translator: Translator, engine: Engine) -> None:
         super().__init__()
@@ -854,6 +856,7 @@ class OperationView(QWidget):
     def _click(self, x: float, y: float) -> None:
         self._leave_panel()
         reason = self._choose_target(x, y)
+        self.click_done.emit(x, y, self._selected, self._mode.name.lower(), reason)
         if reason:
             self.video.show_note(x, y, reason)
         else:

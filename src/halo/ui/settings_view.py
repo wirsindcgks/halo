@@ -195,6 +195,7 @@ class SettingsView(QWidget):
             button.setMinimumHeight(BUTTON_HEIGHT)
             rows.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
         self.set_locked(locked)
+        self._camera_rows = rows
         rows.addStretch()
         self._list = QWidget()
         self.rows: list[HeadRow] = []
@@ -258,6 +259,10 @@ class SettingsView(QWidget):
         """Can change while the settings are open: released washes still fade out for a while."""
         self.open_button.setEnabled(not locked)
         self.locked_note.setVisible(locked)
+
+    def add_to_camera_page(self, form: QWidget) -> None:
+        """At its end, before the free space."""
+        self._camera_rows.insertWidget(self._camera_rows.count() - 1, form)
 
     def open_head(self, index: int | None) -> None:
         """Edit a moving head, or create one."""

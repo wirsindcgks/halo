@@ -6,7 +6,7 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QSize, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QFontMetrics, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -36,6 +36,11 @@ from halo.inputs.opencv import OpenCvInput
 from halo.inputs.reader import FrameReader, ReaderState
 from halo.outputs.osc import OscOutput
 from halo.outputs.profile import OscProfile, load_profiles
+from halo.recording.button import RecordButton
+from halo.recording.engine import RecordedEngine
+from halo.recording.form import RecordingForm
+from halo.recording.recorder import RecordedOutput, Recorder
+from halo.recording.session import Session
 from halo.tracking.tracker import Tracker
 from halo.ui.calibration_view import CalibrationView
 from halo.ui.guide import Guide
@@ -56,6 +61,11 @@ def _osc_output(profiles: Mapping[str, OscProfile]) -> LightOutput:
     return OscOutput(profiles, ())
 
 
+def _recordings() -> Path:
+    videos = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.MoviesLocation)
+    return Path(videos) / "Halo"
+
+
 TOOLBAR_SPACE = 4
 """Between the parts of the toolbar, as in the style sheet."""
 
@@ -67,6 +77,7 @@ class MainWindow(QMainWindow):
         store: ConfigStore,
         make_output: Callable[[Mapping[str, OscProfile]], LightOutput] = _osc_output,
         make_detector: Callable[[AdvancedSettings, Path], PersonDetector] = YoloDetector,
+        recordings: Path | None = None,
     ) -> None:
         super().__init__()
         self._translator = translator
@@ -87,10 +98,13 @@ class MainWindow(QMainWindow):
         if notices:
             self.show_notice("\n\n".join(notices))
         self._output = make_output(self._profiles)
-        self.engine = Engine(self._output)
+        settings_path = store.model_directory.parent / "recording.yaml"
+        self.recorder = Recorder(recordings or _recordings(), settings_path)
+        self.engine: Engine = RecordedEngine(self._output, self.recorder)
         self._operation = OperationView(translator, self.engine)
         self._operation.settings_saved.connect(self._store_wash_settings)
         self._operation.card_moved.connect(self._move_card)
+        self._operation.click_done.connect(self.recorder.click)
         self.cards = self._operation.layer
         self.bar = self._operation.bar
         self.video = self._operation.video
@@ -178,6 +192,9 @@ class MainWindow(QMainWindow):
         }
         self._operation.show_detection(100, is_running=True, is_slow=True, hardware="")
         bar.addWidget(detection)
+        self.record_button = RecordButton(self._translator)
+        self.record_button.clicked.connect(self._switch_recording)
+        bar.addWidget(self.record_button)
         self.release_all_button = QPushButton(icon("released"), self._text("menu.release_all"))
         self.release_all_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.release_all_button.setMinimumHeight(44)
@@ -218,6 +235,7 @@ class MainWindow(QMainWindow):
         shown = style.ToolButtonIconOnly if compact else style.ToolButtonTextBesideIcon
         self._toolbar.setToolButtonStyle(shown)
         self._calibrate_button.setToolButtonStyle(shown)
+        self.record_button.set_compact(compact)
         self.detection_status.setHidden(compact)
         self._operation.detection_short.setHidden(not compact)
         dot = self._operation.detection_dot
@@ -276,6 +294,7 @@ class MainWindow(QMainWindow):
             or self._waiting is not None
         )
         self._show_detection()
+        self._show_recording()
         views: list[VideoView] = [self.video]
         if self._calibration is not None:
             views.append(self._calibration.view)
@@ -342,11 +361,13 @@ class MainWindow(QMainWindow):
         if self._reader is not None:
             self._reader.close()
         self._worker.close()
+        self.recorder.close()
         self._output.close()
         super().closeEvent(event)
 
     def _apply_config(self) -> None:
         """Bring the running parts in line with the configuration."""
+        self.recorder.change_config(self.config)
         # The engine first: it still releases moving heads that are gone.
         self.engine.set_heads(self.config.heads)
         self._output.set_heads(self.config.heads)
@@ -372,7 +393,8 @@ class MainWindow(QMainWindow):
             self._reader.close()
         no_camera = source.kind is SourceKind.NONE
         is_live = source.kind is not SourceKind.FILE
-        self._reader = None if no_camera else FrameReader(lambda: OpenCvInput(source), is_live)
+        open_input = self.recorder.watch(lambda: OpenCvInput(source))
+        self._reader = None if no_camera else FrameReader(open_input, is_live)
         self._worker.set_reader(self._reader)
         self._detected = (0.0, [])
         self._tracker = Tracker()
@@ -383,7 +405,9 @@ class MainWindow(QMainWindow):
 
     def _find_missing(self, found: list[Detection], now: float) -> list[Detection]:
         """Runs in the thread of the worker."""
-        return self._tracker.missing(found, now)
+        places = self._tracker.missing(found, now)
+        self.recorder.look_closer(now, found, places)
+        return places
 
     def _take_persons(self, frame: Frame, found: list[Detection]) -> None:
         """Runs in the thread of the worker."""
@@ -392,6 +416,44 @@ class MainWindow(QMainWindow):
         persons = self._tracker.update(found, frame.timestamp)
         self._detected = (frame.timestamp, persons)
         self.engine.see(persons, frame.timestamp)
+        self.recorder.take_detection(frame.timestamp, found, persons)
+
+    def _switch_recording(self) -> None:
+        if self.recorder.is_recording:
+            self.recorder.stop()
+        else:
+            self.recorder.start()
+        self._show_recording()
+
+    def _show_recording(self) -> None:
+        detector = self._worker.detector
+        self.recorder.observe(
+            camera="none" if self._reader is None else self._reader.state.name.lower(),
+            detection={
+                "state": self._worker.state.name.lower(),
+                "hardware": "" if detector is None else detector.hardware,
+                "fallback": "" if detector is None else detector.fallback,
+                "problem": self._worker.problem,
+            },
+        )
+        is_recording = self.recorder.is_recording
+        self.record_button.show_elapsed(self.recorder.elapsed if is_recording else None)
+        failed = self.recorder.take_failed()
+        if failed is not None:
+            self._show_failed_recording(failed)
+
+    def _show_failed_recording(self, session: Session) -> None:
+        """Unlike other notices, this one can come in the middle of a service."""
+        text = self._text(
+            f"record.{session.problem}",
+            problem=session.detail,
+            limit=f"{self.recorder.min_free_gb:g}",
+            folder=self.recorder.folder,
+        )
+        box = QMessageBox(QMessageBox.Icon.Warning, self._text("main.title"), text, parent=self)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box.setModal(False)
+        box.show()
 
     @property
     def detection_message(self) -> str:
@@ -448,6 +510,9 @@ class MainWindow(QMainWindow):
         view.closed.connect(self._close_settings)
         view.open_wanted.connect(self._open)
         view.save_as_wanted.connect(self._save_as)
+        form = RecordingForm(self._translator, self.recorder.min_free_gb, self.recorder.folder)
+        form.changed.connect(self.recorder.change_limit)
+        view.add_to_camera_page(form)
         self._settings = view
         self._show_page(view)
 
@@ -524,7 +589,8 @@ class MainWindow(QMainWindow):
         self.arrange_action.setChecked(False)
         [head] = [head for head in self.config.heads if head.name == name]
         colour = self._operation.layer.colours[name]
-        view = CalibrationView(self._translator, head, self._output, colour)
+        output = RecordedOutput(self._output, self.recorder)
+        view = CalibrationView(self._translator, head, output, colour)
         view.changed.connect(self._change_calibration)
         view.closed.connect(self._end_calibration)
         self._calibration = view

@@ -52,6 +52,7 @@ _SHAPES = {
     "person": '<circle cx="12" cy="6" r="3.2"/><path d="M5.5 21v-4a6.5 6.5 0 0 1 13 0v4"/>',
     "position": '<circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>',
     "released": '<circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/>',
+    "record": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
     "reset": '<path d="M4 5v5h5M4.5 10a8 8 0 1 1-.5 4"/>',
     "save": '<path d="M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6"/>',
     "settings": '<circle cx="12" cy="12" r="3"/>'

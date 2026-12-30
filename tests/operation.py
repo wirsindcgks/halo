@@ -33,7 +33,11 @@ class Operator:
         self.output = FakeLightOutput()
         self.detector: PersonDetector | None = None
         self.window = MainWindow(
-            Translator("en"), ConfigStore(directory), lambda _: self.output, self._load
+            Translator("en"),
+            ConfigStore(directory),
+            lambda _: self.output,
+            self._load,
+            recordings=directory / "recordings",
         )
         self.window.change_config(Config(heads=heads))
         self.window.resize(1000, 700)
