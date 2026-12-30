@@ -18,9 +18,14 @@ type Path = Callable[[float], float]
 
 
 def follow(
-    path: Path, seconds: float, smoothing: float = 0.5, lead_time: float = 0.0
+    path: Path,
+    seconds: float,
+    smoothing: float = 0.5,
+    lead_time: float = 0.0,
+    beam: float | None = None,
 ) -> NDArray[np.float64]:
-    """Return rows with the time, the true position and the output."""
+    """Return rows with the time, the true position and the output. `beam` is the radius of the beam
+    in picture widths."""
     random = np.random.default_rng(1)
     motion = MotionFilter(smoothing, lead_time)
     motion.see(path(0.0), 0.5, 0.0)
@@ -32,7 +37,9 @@ def follow(
             at = frame / 15
             motion.see(path(at) + random.normal(0, NOISE), 0.5 + random.normal(0, NOISE), at)
             frame += 1
-        x, _ = motion.move(now)
+        expected, _ = motion.expected(now)
+        x = rows[-1][2] if rows else expected
+        x, _ = motion.move(now, 1.0 if beam is None else abs(expected - x) / beam)
         rows.append((now, path(now), x))
     return np.array(rows)
 
@@ -106,8 +113,9 @@ def test_sprint_is_followed_closely() -> None:
         return 0.2 + 0.35 * min(max(t - 2, 0.0), 1.6)
 
     rows = follow(sprint, 6)
-    running = rows[(rows[:, 0] > 2) & (rows[:, 0] < 4.2)]
+    running = rows[(rows[:, 0] > 2) & (rows[:, 0] < 3.6)]
     assert np.abs(running[:, 2] - running[:, 1]).mean() < 0.022
+    assert np.abs(rows[rows[:, 0] > 5, 2] - 0.76).max() < 0.01
     assert rows[:, 2].max() < 0.2 + 0.35 * 1.6 + 0.07
 
 
@@ -124,3 +132,35 @@ def test_lead_time_aims_ahead_of_a_walking_person() -> None:
 def test_lead_time_does_not_disturb_a_standing_person() -> None:
     rows = follow(lambda t: 0.5, 20, lead_time=0.5)[80:]
     assert np.abs(rows[:, 2] - 0.5).max() < 0.01
+
+
+def stop(t: float) -> float:
+    return 0.2 + WALK * min(t, 3.0)
+
+
+@pytest.mark.parametrize(("beam", "fastest"), [(None, 0.15), (0.08, 0.15), (0.25, 0.08)])
+def test_light_does_not_swing_back_visibly_after_a_stop(beam: float | None, fastest: float) -> None:
+    rows = follow(stop, 7, lead_time=0.3, beam=beam)
+    after = rows[rows[:, 0] > 3, 2]
+    assert -np.diff(after).min() * 40 < fastest  # Without the slow return: 0.3.
+    assert after.max() - stop(3) < WALK * 0.3 + 0.03
+
+
+def test_light_that_is_ahead_after_a_stop_follows_the_next_walk_at_once() -> None:
+    def go_on(t: float) -> float:
+        return stop(t) + WALK * max(t - 5, 0.0)
+
+    behind = [
+        max(rows[rows[:, 0] > 5, 1] - rows[rows[:, 0] > 5, 2])
+        for rows in (follow(go_on, 8, lead_time=0.3, beam=beam) for beam in (None, 0.25))
+    ]
+    assert behind[1] <= behind[0]
+
+
+def test_person_who_turns_round_after_a_stop_is_not_left_behind() -> None:
+    def turn(t: float) -> float:
+        return stop(t) - WALK * max(t - 4, 0.0)
+
+    rows = follow(turn, 6, lead_time=0.3, beam=0.25)
+    late = rows[rows[:, 0] > 5]
+    assert np.abs(late[:, 2] - late[:, 1]).max() < WALK * 0.3 + 0.02

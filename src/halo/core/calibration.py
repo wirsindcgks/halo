@@ -211,3 +211,12 @@ def _distances(a: _Array, b: _Array) -> _Array:
 def _kernel(distances: _Array) -> _Array:
     """r² log r, which is 0 at r = 0."""
     return distances**2 * np.log(np.where(distances > 0, distances, 1.0))
+
+
+def angle_between(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
+    """Between the directions of two results of an `Interpolator`, in degrees."""
+    (pan, tilt, _), (other_pan, other_tilt, _) = a, b
+    t, s = math.radians(tilt), math.radians(other_tilt)
+    turn = math.cos(math.radians(pan - other_pan))
+    cosine = math.cos(t) * math.cos(s) + math.sin(t) * math.sin(s) * turn
+    return math.degrees(math.acos(min(max(cosine, -1.0), 1.0)))

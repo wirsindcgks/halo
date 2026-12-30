@@ -89,7 +89,8 @@ class AdvancedSettings:
     camera and of the moving head, which Halo cannot measure."""
 
     loss_time: float = 1.5
-    """A wash fades out when its person was not detected for longer than this, in seconds."""
+    """How long a wash looks for its person when they are not detected, in seconds. After it, it
+    stays lit where they should be."""
 
     min_rate: float = 12.0
     """Below this number of detections per second, a warning is shown."""

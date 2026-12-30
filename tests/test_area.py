@@ -1,6 +1,6 @@
 import pytest
 
-from halo.core.area import closest_edge, contains, crosses_itself
+from halo.core.area import closest_edge, contains, crosses_itself, nearest_inside
 
 SQUARE = ((0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.8))
 L_SHAPE = ((0.1, 0.1), (0.9, 0.1), (0.9, 0.4), (0.4, 0.4), (0.4, 0.9), (0.1, 0.9))
@@ -52,3 +52,18 @@ def test_closest_edge_is_found_with_its_distance() -> None:
 )
 def test_crossing_edges_are_found(area: tuple[tuple[float, float], ...], crosses: bool) -> None:
     assert crosses_itself(area) is crosses
+
+
+@pytest.mark.parametrize(
+    ("place", "nearest"),
+    [
+        ((0.5, 0.5), (0.5, 0.5)),
+        ((0.9, 0.5), (0.8, 0.5)),
+        ((0.5, 0.0), (0.5, 0.2)),
+        ((1.0, 1.0), (0.8, 0.8)),
+    ],
+)
+def test_nearest_position_inside(place: tuple[float, float], nearest: tuple[float, float]) -> None:
+    square = ((0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.8))
+    assert nearest_inside(square, *place) == pytest.approx(nearest)
+    assert nearest_inside((), *place) == place
