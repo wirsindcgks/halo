@@ -46,8 +46,9 @@ calibration and switch the wash off.
 
 1. Let a person stand on the stage and click them in the picture, at chest height. This sets a point.
 2. Aim the wash at the upper body with the sliders or the arrow keys, and set the zoom so that it lights
-   exactly one person. For small steps, drag to the left or right in a number, or type it. Halo takes the
-   values over by itself and shows "Saved" for a moment.
+   exactly one person. For small steps, drag in a number, or type it: right or up makes it larger, left
+   or down smaller, and the mouse pointer stays in place. Halo takes the values over by itself and shows
+   "Saved" for a moment.
 3. Repeat this for 6 points; 4 are the minimum. Spread them freely over the stage, the outer ones close to
    its edges and never all but one on a line. Always click first and aim then: as long as a point is
    selected, every movement of the wash changes it. As soon as the points are enough, the wash moves to each
