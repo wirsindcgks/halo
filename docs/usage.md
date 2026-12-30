@@ -25,6 +25,9 @@ software for the same angle, or when you want the arrow keys to move the wash th
 calibrate. The wash hits its target either way, if you calibrate with the setting you keep. After a change,
 the old calibration points are wrong: calibrate the moving head again.
 
+**Dimmer** says who controls the brightness: Halo, or the lighting software, see
+[Only aim](#only-aim).
+
 ## 3. Calibrate each moving head
 
 Click **Calibrate** and choose the moving head. Halo learns here which pan, tilt and zoom belong to a
@@ -36,7 +39,7 @@ the calibration, all of them stay released, so that no light comes on unexpected
 
 **The wash goes on at once** and moves to the middle of its pan and tilt range, so that you see where it
 points. It stays on during the whole calibration. "Done" and "Release all" end the calibration and switch the
-wash off.
+wash off. If the lighting software controls the dimmer, switch the light on there instead.
 
 ![Calibration: the wash lights the person at point 2](images/calibrate-points.png)
 
@@ -96,7 +99,8 @@ click on a card without Shift selects only this moving head again.
 - **The bulb** on the card switches the light off: the wash fades out, but keeps its target and goes on
   following in the dark. Another click lights it again. The bulb is yellow while the light is on.
 - **Maximum brightness** applies at once, and until Halo is closed unless you store it in the settings. With
-  several selected moving heads, a change gives all of them the same value.
+  several selected moving heads, a change gives all of them the same value, except those whose dimmer the lighting software
+  controls.
 - **The gear** opens and closes the settings beside the picture: waiting time or reserve
   ([see below](#waiting-time)), fade times, and whether the wash moves in the dark or lit. They belong to one
   moving head, so the gear is disabled while several are selected. Changes apply at once, and until Halo is
@@ -153,6 +157,22 @@ the light comes on sooner, and after long ones not too early.
 
 After Halo has taken control, it does not know the position yet. The first move takes as long as the way
 from the farther end of the range.
+
+### Only aim
+
+The lighting software can control the light of a moving head while Halo only aims it: choose "Lighting
+software" as its **Dimmer** under **Moving heads**. Halo then sends pan, tilt and zoom, but never a dimmer
+value, also not during the calibration or for the release. The bar below the picture says "Dimmer: lighting
+software", and the bulb, the maximum brightness and the settings with the fades cannot be used. This changes
+the operation:
+
+- **New target:** the wash moves there at once, without a waiting time. If its light is on in the lighting
+  software, the audience sees the move. Make it dark there first if you do not want that.
+- **A lost person:** when a person was not detected for longer than the loss time, or leaves the allowed area,
+  Halo cannot fade out. The wash stays where it is, still lit, and the card says "Person lost". Choose a new
+  target or release the moving head.
+- **Release:** the lighting software takes over at once, without a fade. In Lightkey, this also removes a
+  dimmer override that you have set by hand, see [Set up Lightkey](lightkey.md#3-create-the-moving-heads-in-halo).
 
 ## 5. Adjust the detection
 

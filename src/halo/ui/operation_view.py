@@ -634,6 +634,7 @@ class OperationView(QWidget):
                     mode=self._mode,
                     brightness=self._engine.settings(name).max_brightness,
                     settings_open=self.panel is not None,
+                    external_dimmer=status.external_dimmer,
                 )
             if status.position is not None:
                 colour = self.layer.colours[name] if status.light else LIGHT_OFF
@@ -688,6 +689,9 @@ class OperationView(QWidget):
         """Does not cover the picture, so that the operation can go on."""
         if self.layer.is_arranging or self._waiting is not None:
             return
+        if self._heads[name].external_dimmer:  # None of them has an effect.
+            self._select(name)
+            return
         self.close_settings()
         panel = WashPanel(
             self._translator,
@@ -718,7 +722,7 @@ class OperationView(QWidget):
         """The moving heads or the selection may have changed."""
         if self.panel is None:
             return
-        if len(self._selected) != 1:
+        if len(self._selected) != 1 or self._heads[self._selected[0]].external_dimmer:
             self.close_settings()
             return
         name = self._selected[0]
@@ -839,6 +843,8 @@ class OperationView(QWidget):
 
     def _change_brightness(self, value: float) -> None:
         for name in self._selected:
+            if self._heads[name].external_dimmer:
+                continue
             settings = replace(self._engine.settings(name), max_brightness=value)
             self._engine.change_settings(name, settings)
         self.refresh()
@@ -899,7 +905,8 @@ def _together(parts: list[Shown]) -> Shown | None:
     if len(parts) < 2:
         return parts[0] if parts else None
     usable = [part for part in parts if part.usable]
-    levels = [part.brightness for part in parts]
+    # The brightness only belongs to those whose dimmer Halo controls.
+    levels = [part.brightness for part in parts if not part.external_dimmer] or [0.0]
     states = dict.fromkeys(part.state.text for part in parts)
     return replace(
         parts[0],
@@ -910,5 +917,7 @@ def _together(parts: list[Shown]) -> Shown | None:
         engaged=any(part.engaged for part in parts) and all(part.engaged for part in usable),
         usable=bool(usable),
         several=True,
+        brightness=levels[0],
+        external_dimmer=all(part.external_dimmer for part in parts),
         brightness_range=(min(levels), max(levels)),
     )

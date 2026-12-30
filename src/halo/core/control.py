@@ -1,4 +1,6 @@
-"""The sequence every moving head goes through: move dark, wait, fade in, fade out."""
+"""The sequence every moving head goes through: move dark, wait, fade in, fade out.
+
+When the lighting software controls the dimmer, only the aim is left: no waiting and no fades."""
 
 from enum import Enum, auto
 
@@ -17,7 +19,7 @@ class _Phase(Enum):
     IDLE = auto()
     """Dark; nothing is sent."""
     WAITING = auto()
-    """Dark at the new position until the wash has arrived."""
+    """Dark at the new position until the wash has arrived. Never with an external dimmer."""
     LIT = auto()
     """At the target: fading in or at full brightness, or dark while the light is switched off."""
     FADING_OUT = auto()
@@ -46,6 +48,7 @@ class HeadControl:
         """Calculates when the wash has arrived. Without it, a fixed time has to pass."""
         self._name = name
         self._output = output
+        self._external_dimmer = False
         self._engaged = False
         self._used = False
         self._light = True
@@ -61,6 +64,24 @@ class HeadControl:
         self._waiting_since: float | None = None
         """Start of the fixed time, or of the reserve after the calculated arrival."""
         self._last_update: float | None = None
+
+    @property
+    def external_dimmer(self) -> bool:
+        """Whether the lighting software controls the dimmer."""
+        return self._external_dimmer
+
+    @external_dimmer.setter
+    def external_dimmer(self, external: bool) -> None:
+        if external == self._external_dimmer:
+            return
+        self._external_dimmer = external
+        self._level = 0.0
+        if external:
+            self._light = True
+            if self._phase is _Phase.WAITING:
+                self._phase = _Phase.LIT
+            elif self._phase is _Phase.FADING_OUT and self._then is _Then.MOVE:
+                self._aim_at_once(self._next_aim)
 
     @property
     def is_engaged(self) -> bool:
@@ -104,7 +125,9 @@ class HeadControl:
             return
         self._used = True
         was_light_on, self._light = self._light, True
-        if self._phase is _Phase.LIT and self.settings.move_lit and was_light_on:
+        if self._external_dimmer:
+            self._aim_at_once(aim)
+        elif self._phase is _Phase.LIT and self.settings.move_lit and was_light_on:
             self._aim = aim
         elif self._phase in (_Phase.LIT, _Phase.FADING_OUT):
             self._next_aim = aim
@@ -122,11 +145,11 @@ class HeadControl:
 
     def set_light(self, on: bool) -> None:
         """Switch only the light. The wash keeps its target and goes on following it."""
-        if self.is_active:
+        if self.is_active and not self._external_dimmer:
             self._light = on
 
     def switch_off(self) -> None:
-        """Fade out and end the target."""
+        """Fade out and end the target. With an external dimmer, the wash stays where it is."""
         if self._engaged and self.is_active:
             self._fade_out(_Then.IDLE)
 
@@ -150,7 +173,9 @@ class HeadControl:
                 ):
                     self._phase = _Phase.LIT
             case _Phase.LIT:
-                if self._light:
+                if self._external_dimmer:
+                    pass  # The level stays 0, so that no fade delays the next step.
+                elif self._light:
                     step = self._fade_step(self.settings.fade_in, elapsed)
                     self._level = min(self._level + step, self.settings.max_brightness)
                 else:
@@ -183,6 +208,11 @@ class HeadControl:
                 self.travel.forget()
         self._then = _Then.IDLE
 
+    def _aim_at_once(self, aim: Aim) -> None:
+        self._aim = aim
+        self._phase = _Phase.LIT
+        self._then = _Then.IDLE
+
     def _start_waiting(self, aim: Aim) -> None:
         self._aim = aim
         self._phase = _Phase.WAITING
@@ -206,4 +236,5 @@ class HeadControl:
     def _send(self) -> None:
         self._sent_aim = self._aim
         pan, tilt, zoom = self._aim
-        self._output.send(self._name, LightValues(pan, tilt, zoom, self._level))
+        dimmer = None if self._external_dimmer else self._level
+        self._output.send(self._name, LightValues(pan, tilt, zoom, dimmer))

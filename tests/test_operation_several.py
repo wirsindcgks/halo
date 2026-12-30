@@ -291,3 +291,24 @@ def test_works_with_the_list_of_a_narrow_window(make: Make) -> None:
     assert selected(operator) == "A + B"
     operator.click(0.5, 0.5)
     assert engaged(operator, "A") and engaged(operator, "B")
+
+
+def test_brightness_belongs_to_those_whose_dimmer_halo_controls(make: Make) -> None:
+    operator = make(replace(A, external_dimmer=True), B, replace(C, external_dimmer=True))
+    click(operator, "B")
+    operator.bar().brightness.setValue(40)
+    click(operator, "A")
+    shift_click(operator, "B")
+    bar = operator.bar()
+    assert bar.brightness.isEnabled() and bar.percent_label.text() == "40 %"
+    bar.brightness.setValue(60)
+    settings = operator.window.engine.settings
+    assert settings("B").max_brightness == 0.6 and settings("A").max_brightness == 1
+    operator.click(0.5, 0.5)
+    operator.click(*tag(operator, "A"))
+    operator.wait_for(lambda: operator.last_pan("A") is not None)
+    assert {v.dimmer for name, v in operator.output.sent if name == "A"} == {None}
+    shift_click(operator, "B", "C")
+    bar = operator.bar()
+    assert "lighting software" in bar.brightness_label.text()
+    assert not bar.brightness.isEnabled() and not bar.settings_button.isEnabled()

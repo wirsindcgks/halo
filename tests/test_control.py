@@ -1,7 +1,7 @@
 from dataclasses import replace
 
 import pytest
-from fakes import FakeLightOutput
+from fakes import FakeLightOutput, brightness
 
 from halo.core.control import Aim, HeadControl
 from halo.core.settings import WashSettings
@@ -24,11 +24,14 @@ class Rig:
     def run(self, seconds: float) -> list[tuple[Aim, float]]:
         """Let the time pass and return what was sent meanwhile: aim and dimmer."""
         before = len(self.output.sent)
+        self.advance(seconds)
+        sent = [values for _, values in self.output.sent[before:]]
+        return [((v.pan, v.tilt, v.zoom), round(brightness(v), 6)) for v in sent]
+
+    def advance(self, seconds: float) -> None:
         for _ in range(round(seconds / STEP)):
             self.head.update(self.now)
             self.now += STEP
-        sent = [values for _, values in self.output.sent[before:]]
-        return [((v.pan, v.tilt, v.zoom), round(v.dimmer, 6)) for v in sent]
 
     def lit(self, aim: Aim = LEFT) -> "Rig":
         self.head.engage()
@@ -371,3 +374,91 @@ def test_moving_target_is_lit_when_the_wash_has_caught_up() -> None:
             assert aim[0] == pan
     # 90° at 80° per second more than the target, and the reserve.
     assert first == pytest.approx(90 / 80 + 0.2 + 2 * STEP, abs=STEP + 0.01)
+
+
+def external(settings: WashSettings = SETTINGS, travel: Travel | None = None) -> Rig:
+    """The lighting software controls the dimmer."""
+    rig = Rig(settings, travel)
+    rig.head.external_dimmer = True
+    rig.head.engage()
+    return rig
+
+
+def sent_dimmers(rig: Rig) -> set[float | None]:
+    return {values.dimmer for _, values in rig.output.sent}
+
+
+@pytest.mark.parametrize("travel", [None, Travel((((-270, 270), 3.0), ((-135, 135), 2.0)))])
+def test_without_the_dimmer_every_target_is_sent_at_once(travel: Travel | None) -> None:
+    rig = external(travel=travel)
+    for aim in (LEFT, RIGHT):
+        rig.head.go_to(aim)
+        rig.head.update(rig.now)
+        values = rig.output.sent[-1][1]
+        assert (values.pan, values.tilt, values.zoom) == aim
+        assert rig.head.is_active and not rig.head.is_moving
+    assert sent_dimmers(rig) == {None}
+
+
+def test_without_the_dimmer_the_release_does_not_wait_for_a_fade() -> None:
+    rig = external(replace(SETTINGS, fade_out=5))
+    rig.head.go_to(LEFT)
+    rig.advance(1)
+    rig.head.disengage()
+    rig.head.update(rig.now)
+    assert rig.output.released == ["A"]
+    assert rig.head.is_released
+    assert sent_dimmers(rig) == {None}
+
+
+def test_without_the_dimmer_a_lost_target_leaves_the_wash_where_it_is() -> None:
+    rig = external()
+    rig.head.go_to(LEFT)
+    rig.advance(1)
+    rig.head.switch_off()
+    rig.head.update(rig.now)
+    assert not rig.head.is_active and rig.head.is_engaged
+    sent = len(rig.output.sent)
+    rig.advance(1)
+    assert len(rig.output.sent) == sent
+    assert rig.output.released == []
+    rig.head.go_to(RIGHT)
+    rig.head.update(rig.now)
+    assert rig.output.sent[-1][1].pan == RIGHT[0]
+    assert sent_dimmers(rig) == {None}
+
+
+def test_without_the_dimmer_the_light_cannot_be_switched() -> None:
+    rig = external()
+    rig.head.go_to(LEFT)
+    rig.head.set_light(False)
+    assert rig.head.is_light_on
+
+
+def test_dimmer_can_be_handed_over_while_the_wash_is_lit() -> None:
+    rig = Rig().lit()
+    rig.head.set_light(False)
+    before = len(rig.output.sent)
+    rig.head.external_dimmer = True
+    rig.head.update(rig.now)
+    rig.head.go_to(RIGHT)
+    rig.head.update(rig.now)
+    assert {values.dimmer for _, values in rig.output.sent[before:]} == {None}
+    assert rig.head.is_light_on
+    rig.head.external_dimmer = False
+    rig.now += STEP
+    assert dimmers(rig.run(0.5)) == pytest.approx([0.2, 0.4, 0.6, 0.8, 0.8])
+
+
+def test_dimmer_can_be_handed_over_on_the_way() -> None:
+    rig = Rig()
+    rig.head.engage()
+    rig.head.go_to(LEFT)
+    rig.run(0.2)
+    rig.head.external_dimmer = True
+    assert not rig.head.is_moving
+    rig = Rig().lit()
+    rig.head.go_to(RIGHT)
+    rig.head.external_dimmer = True
+    rig.head.update(rig.now)
+    assert rig.output.sent[-1][1].pan == RIGHT[0]

@@ -1,6 +1,7 @@
 import socket
 import time
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -82,6 +83,16 @@ def test_values_are_sent_to_the_addresses_of_the_device(receiver: Receiver) -> N
         ("/Wash_left/zoom", [20.0]),
         ("/Wash_left/dimmer", [0.5]),
     ]
+    output.close()
+
+
+def test_missing_dimmer_value_is_not_sent(receiver: Receiver) -> None:
+    used = profile(receiver)
+    output = OscOutput({"Test": used}, [head(used)])
+    output.send("Wash left", replace(VALUES, dimmer=None))
+    addresses = [address for address, _ in receiver.receive(3)]
+    assert addresses == ["/Wash_left/pan", "/Wash_left/tilt", "/Wash_left/zoom"]
+    assert receiver.is_silent()
     output.close()
 
 

@@ -224,5 +224,12 @@
   "advanced.smoothing_detail": "Stark ist ruhig, aber träger.",
   "advanced.lead_time_detail": "Zielt laufenden Personen voraus. Erhöhen, wenn das Licht hinterherhinkt.",
   "advanced.loss_time_detail": "Danach blendet der Wash aus.",
-  "advanced.min_rate_detail": "Bei weniger FPS der Personenerkennung"
+  "advanced.min_rate_detail": "Bei weniger FPS der Personenerkennung",
+  "head.dimmer": "Dimmer",
+  "head.dimmer_halo": "Halo",
+  "head.dimmer_external": "Lichtsoftware",
+  "head.dimmer_detail": "Mit „Lichtsoftware“ richtet Halo nur aus.",
+  "bar.external_dimmer": "Dimmer: Lichtsoftware",
+  "bar.external_dimmer_tip": "Die Lichtsoftware steuert das Licht dieses Moving Heads. Halo richtet ihn nur aus, ohne Wartezeit und Blenden.",
+  "calibration.external_dimmer": "Die Lichtsoftware steuert das Licht dieses Moving Heads. Zum Kalibrieren dort einschalten."
 }
