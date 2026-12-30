@@ -46,6 +46,7 @@ are nearly, but not exactly, in the order of their times.
 | `end` | `reason`: `stopped`, `disk_full` or `failed`; number of `pictures` and of those `left_out`. Missing after a crash |
 
 The `state` of a moving head: `released`, `ready` (no target), `moving` (dark, on the way), `lit` (also while
-fading in), `dark` (light switched off), `lost` and `releasing` (fading out).
+fading in), `dark` (light switched off), `lost` (still lit after `not_seen`,
+see `dimmer`) and `releasing` (fading out).
 
 After a crash or a power cut, about the last 7 seconds are missing.

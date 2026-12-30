@@ -5,8 +5,9 @@ from collections.abc import Iterable
 from halo.config.schema import to_data
 from halo.core.devices import MovingHead
 from halo.core.engine import Engine, HeadStatus
-from halo.core.interfaces import LightOutput, LightValues
+from halo.core.interfaces import LightOutput, LightValues, Person
 from halo.core.settings import WashSettings
+from halo.core.smoothing import MotionFilter
 from halo.recording.recorder import Recorder, rounded
 
 
@@ -45,24 +46,44 @@ class RecordedEngine(Engine):
             return
         # One lock for all: target, state and values must belong together.
         with self._lock:
-            before = {name: (entry.person, entry.motion) for name, entry in self._heads.items()}
+            before = self._followed()
             self._sent.values.clear()
             super().update(now)
             heads = {name: self._describe(name) for name in self._heads}
-            for name, (person, motion) in before.items():
-                if motion is None or self._heads[name].motion is not None:
-                    continue
-                is_gone = now - motion.last_seen > self._advanced.loss_time
+            self._add_lost(before, now, "not_seen")
+        self._recorder.add("light", now, heads=heads)
+
+    def see(self, persons: Iterable[Person], timestamp: float) -> None:
+        if not self._recorder.is_recording:
+            super().see(persons, timestamp)
+            return
+        with self._lock:
+            before = self._followed()
+            super().see(persons, timestamp)
+            self._add_lost(before, timestamp, "outside_area")
+
+    def _followed(self) -> dict[str, tuple[int, MotionFilter]]:
+        return {
+            name: (entry.person, entry.motion)
+            for name, entry in self._heads.items()
+            if entry.person is not None and entry.motion is not None
+        }
+
+    def _add_lost(
+        self, before: dict[str, tuple[int, MotionFilter]], now: float, reason: str
+    ) -> None:
+        for name, (person, motion) in before.items():
+            entry = self._heads[name]
+            if entry.motion is None and entry.position is not None:
                 self._recorder.add(
                     "person_lost",
                     now,
                     head=name,
                     person=person,
-                    reason="not_seen" if is_gone else "outside_area",
-                    target=rounded(*motion.move(now)),  # The same as in the update.
+                    reason=reason,
+                    target=rounded(*entry.position),
                     last_seen=self._recorder.relative(motion.last_seen),
                 )
-        self._recorder.add("light", now, heads=heads)
 
     def _describe(self, name: str) -> dict[str, object]:
         status = self.status(name)

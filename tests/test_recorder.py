@@ -219,7 +219,7 @@ def test_lost_person_is_logged_with_the_reason(setup: Setup) -> None:
     assert (gone["head"], gone["person"], gone["reason"]) == ("A", 7, "not_seen")
     assert gone["last_seen"] == pytest.approx(gone["time"] - 1.5, abs=1e-4)
     assert (outside["person"], outside["reason"]) == (8, "outside_area")
-    assert outside["target"][0] > 0.8  # The edge of the area.
+    assert outside["target"][0] == pytest.approx(0.8)  # The edge of the area.
     states = [line["heads"]["A"]["state"] for line in log if line["event"] == "light"]
     assert states[1] == "lost" and states[-1] == "lost"
 
