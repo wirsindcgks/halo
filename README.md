@@ -14,8 +14,8 @@ real moving heads, with Lightkey or on a stage.
 
 - **Position mode:** choose a wash and click a position in the picture. The wash moves there in the
   dark, fades in and stays.
-- **Person mode:** click a person. The wash follows them and fades out when the person is lost or leaves
-  the allowed area.
+- **Person mode:** click a person. The wash follows them, also after a short gap in the detection. It stays
+  lit where the person disappears, and fades out when they leave the allowed area.
 - Several washes at the same time, each with its own calibration, allowed area and fade times.
 - Nothing is sent to the lighting software until you choose a target for a moving head or take control of it.
 - User interface in English and German, depending on the language of the system.

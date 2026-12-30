@@ -58,9 +58,9 @@ def describe(translator: Translator, status: HeadStatus, problem: str) -> HeadSt
         return HeadState(problem, is_warning=True)
     if not status.engaged:
         key = "released" if status.released else "releasing"
+    elif status.lost:  # Also while the wash stays lit where the person disappeared.
+        return HeadState(translator.text("card.lost"), is_warning=True)
     elif not status.active:
-        if status.lost:
-            return HeadState(translator.text("card.lost"), is_warning=True)
         key = "choose"
     else:
         kind = "position" if status.person is None else "person"

@@ -222,7 +222,7 @@
   "head.addresses_note": "Halo füllt die Adressen nach dem Zielprogramm und dem Namen aus. Ändern ist nur für eigene OSC-Profile nötig.",
   "advanced.smoothing_detail": "Stark ist ruhig, aber träger.",
   "advanced.lead_time_detail": "Zielt laufenden Personen voraus. Erhöhen, wenn das Licht hinterherhinkt.",
-  "advanced.loss_time_detail": "Danach blendet der Wash aus.",
+  "advanced.loss_time_detail": "So lange sucht der Wash eine nicht erkannte Person. Danach bleibt er dort an.",
   "advanced.min_rate_detail": "Bei weniger FPS der Personenerkennung",
   "head.dimmer": "Dimmer",
   "head.dimmer_halo": "Halo",
