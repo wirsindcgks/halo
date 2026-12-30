@@ -66,9 +66,9 @@ def test_persons_keep_their_ids_when_they_pass_each_other() -> None:
     assert set(ids) == {ids[0]}
 
 
-def test_target_is_the_centre_of_the_box() -> None:
-    [found] = Tracker().update([Detection(0.2, 0.1, 0.4, 0.9, 0.9)], 0.0)
-    assert (found.x, found.y) == pytest.approx((0.3, 0.5))
+def test_target_is_the_chest() -> None:
+    [found] = Tracker().update([Detection(0.2, 0.1, 0.4, 0.7, 0.9)], 0.0)
+    assert (found.x, found.y) == pytest.approx((0.3, 0.3))
 
 
 def test_numbers_are_not_used_again_by_a_new_tracker() -> None:
@@ -196,3 +196,9 @@ def test_target_follows_the_top_of_the_box_at_once() -> None:
     tracker.update([Detection(0.45, 0.3, 0.55, 0.7, 0.9)], 0.0)
     [found] = tracker.update([Detection(0.45, 0.32, 0.55, 0.72, 0.9)], 0.1)
     assert found.y == pytest.approx(0.32 + TARGET_SHARE * 0.4)
+
+
+@pytest.mark.parametrize("change", [-0.5, -0.25, -0.1, -0.05, -0.03, 0.03, 0.05, 0.1, 0.25, 0.5])
+def test_jump_of_the_lower_edge_cannot_pull_the_target_along(change: float) -> None:
+    *_, before, after = follow_heights([0.4] * 60 + [0.4 * (1 + change)])
+    assert abs(after - before) < 0.02 * 0.4

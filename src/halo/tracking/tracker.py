@@ -45,9 +45,10 @@ HEIGHT_GROW_TIME = 0.3
 """Time constant for it afterwards."""
 USUAL_HEIGHT_TIME = 4.0
 """Time constant for the usual height of a person, who can walk to the front or stand up."""
-PLAUSIBLE = (0.03, 0.1)
+PLAUSIBLE = (0.02, 0.05)
 """Between these differences to the expected lower edge, in heights, the detected one loses its
-influence. As long as it has some, the trembling of both edges partly cancels out."""
+influence. Below, the trembling of both edges partly cancels out. Keep it small: with these values,
+the lower edge can move the target at once by 1 % of the height at most, however far it jumps."""
 MAX_HEIGHT = 1.1
 """How tall a person can become at once, in shares of the usual height."""
 _numbers = itertools.count(1)
