@@ -1,22 +1,32 @@
 """All settings, in the place of the picture."""
 
+import time
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from fakes import returning
 from operation import A, B, Make, Operator
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QSlider,
+)
 
 from halo.config.model import Config
 from halo.core.devices import MovingHead
-from halo.core.settings import AdvancedSettings, SourceKind, VideoSource
+from halo.core.settings import AdvancedSettings, ModelSize, SourceKind, VideoSource
 from halo.outputs.profile import load_profiles
 from halo.ui.calibration_view import CalibrationView
+from halo.ui.head_form import HeadForm
 from halo.ui.i18n import Translator
-from halo.ui.settings_view import Page, SettingsView
+from halo.ui.settings_view import SAVE_MS, Page, SettingsView
 
 PROFILES = load_profiles(Path("none"))[0]
 VIDEO = VideoSource(SourceKind.RTSP, "rtsp://camera/1")
@@ -42,55 +52,194 @@ class Settings:
         self.window.form.name.setText(name)
 
 
-def test_camera_is_only_changed_by_save(qapp: QApplication) -> None:
+def choose(box: QComboBox, data: object) -> None:
+    box.setCurrentIndex(box.findData(data))
+
+
+def wait_until(condition: Callable[[], bool]) -> None:
+    end = time.perf_counter() + 3
+    while not condition():
+        assert time.perf_counter() < end, "timed out"
+        QTest.qWait(10)
+
+
+def opened_form(settings: Settings, index: int | None) -> HeadForm:
+    settings.window.open_head(index)
+    form = settings.window.form
+    assert form is not None
+    return form
+
+
+def test_pages_have_no_bar_at_the_bottom(qapp: QApplication) -> None:
     settings = Settings()
-    settings.window.source.rtsp.setText("rtsp://camera/2")
-    settings.window.cancel_button.click()
-    assert settings.camera == [] and settings.closed
+    texts = {button.text() for button in settings.window.findChildren(QPushButton)}
+    assert not texts & {"Save", "Cancel", "Close", "Back"}
+
+
+def test_address_is_saved_when_it_is_complete(qapp: QApplication) -> None:
     settings = Settings()
-    settings.window.source.rtsp.setText("rtsp://camera/2")
-    settings.window.save_button.click()
+    rtsp = settings.window.source.rtsp
+    rtsp.clear()
+    QTest.keyClicks(rtsp, "rtsp://camera/2")
+    QTest.qWait(SAVE_MS + 100)
+    assert settings.camera == []
+    QTest.keyClick(rtsp, Qt.Key.Key_Return)
+    # The other settings keep their exact values.
     assert settings.camera == [(replace(VIDEO, address="rtsp://camera/2"), EXACT)]
-    assert settings.closed
+    QTest.keyClick(rtsp, Qt.Key.Key_Return)
+    assert len(settings.camera) == 1 and not settings.closed
+
+
+def test_choice_is_saved_at_once(qapp: QApplication) -> None:
+    settings = Settings()
+    choose(settings.window.advanced.model, ModelSize.SMALL)
+    assert settings.camera[-1][1].model is ModelSize.SMALL
+    choose(settings.window.source.kind, SourceKind.NONE)
+    assert settings.camera[-1][0] == VideoSource()
+
+
+def test_number_is_saved_once_when_it_rests(qapp: QApplication) -> None:
+    settings = Settings()
+    for value in (2, 3, 4):
+        settings.window.advanced.loss_time.setValue(value)
+    assert settings.camera == []
+    wait_until(lambda: bool(settings.camera))
+    QTest.qWait(SAVE_MS + 100)
+    assert [advanced.loss_time for _, advanced in settings.camera] == [4]
+
+
+def test_start_values_are_saved_together(qapp: QApplication) -> None:
+    settings = Settings()
+    changed = AdvancedSettings(model=ModelSize.SMALL, resolution=960, loss_time=5)
+    settings.window.advanced.show_settings(changed)
+    assert settings.camera == []  # Only shown.
+    settings.window.advanced.reset_button.click()
+    assert [advanced for _, advanced in settings.camera] == [AdvancedSettings()]
+
+
+def test_camera_without_an_address_does_not_replace_the_current_one(qapp: QApplication) -> None:
+    settings = Settings()
+    source = settings.window.source
+    assert not source.incomplete_note.isVisible()
+    choose(source.kind, SourceKind.FILE)
+    assert settings.camera == [] and source.incomplete_note.isVisible()
+    settings.window.advanced.loss_time.setValue(4)
+    wait_until(lambda: bool(settings.camera))
+    assert settings.camera[-1][0] == VIDEO
+    settings.window.go(Page.HEADS)
+    settings.window.go(Page.CAMERA)
+    assert source.source() == VIDEO
+    choose(source.kind, SourceKind.FILE)
+    source.file.setText("stage.mp4")
+    settings.window.leave()
+    assert settings.closed and settings.camera[-1][0].address == "stage.mp4"
+
+
+def test_mouse_wheel_changes_no_values(qapp: QApplication) -> None:
+    settings = Settings()
+    window = settings.window
+    window.resize(700, 460)
+    qapp.processEvents()
+    [area] = [a for a in window.findChildren(QScrollArea) if a.isVisible()]
+    before = window.source.source(), window.advanced.settings()
+    for part in (window.source.kind, *window.advanced.findChildren(QSlider)):
+        area.ensureWidgetVisible(part)
+        qapp.processEvents()
+        old = area.verticalScrollBar().value()
+        at = QPointF(part.mapTo(window, part.rect().center()))
+        delta = QPoint(0, 120 if old else -120)  # Where the page can still scroll.
+        QTest.wheelEvent(window.windowHandle(), at, delta)
+        qapp.processEvents()
+        assert area.verticalScrollBar().value() != old
+    assert (window.source.source(), window.advanced.settings()) == before
+    form = opened_form(settings, 0)
+    qapp.processEvents()
+    head = form.head()
+    for part in (form.ranges["pan"][0], form.profile):
+        at = QPointF(part.mapTo(window, part.rect().center()))
+        QTest.wheelEvent(window.windowHandle(), at, QPoint(0, 120))
+        qapp.processEvents()
+    assert form.head() == head
 
 
 def test_head_is_edited_and_saved(qapp: QApplication) -> None:
     settings = Settings(Page.HEADS)
     settings.window.rows[1].edit_button.click()
-    settings.rename("Wash")
-    settings.window.save_button.click()
+    form = settings.window.form
+    assert form is not None
+    form.name.selectAll()
+    QTest.keyClicks(form.name, "Wash")
+    assert settings.heads == []
+    QTest.keyClick(form.name, Qt.Key.Key_Return)
     [heads] = settings.heads
     assert [head.name for head in heads] == ["A", "Wash"]
     assert heads[1].points == B.points
-    assert settings.window.page is Page.HEADS and not settings.closed
+    assert settings.window.page is Page.HEAD
+    assert settings.window.title.text() == "Wash"
+    form.invert_pan.click()
+    assert settings.heads[-1][1].invert_pan
+    form.dimmer.setCurrentIndex(1)
+    assert settings.heads[-1][1].external_dimmer
+    form.ranges["pan"][0].setValue(-100)
+    wait_until(lambda: settings.heads[-1][1].pan_range[0] == -100)
+    assert len(settings.heads[-1]) == 2
 
 
-def test_new_head_and_wrong_input(qapp: QApplication) -> None:
+def test_new_head_is_created_with_its_name(qapp: QApplication) -> None:
     settings = Settings(Page.HEADS)
-    settings.window.add_button.click()
+    form = opened_form(settings, None)
+    assert not settings.window.delete_button.isVisible()
     settings.rename("A")
-    settings.window.save_button.click()
+    QTest.keyClick(form.name, Qt.Key.Key_Return)
     assert "already" in settings.window.error.text()
-    assert settings.heads == [] and settings.window.page is Page.HEAD
+    assert settings.heads == []
     settings.rename("C")
-    settings.window.save_button.click()
+    QTest.keyClick(form.name, Qt.Key.Key_Return)
+    assert settings.window.error.text() == ""
     assert [head.name for head in settings.heads[-1]] == ["A", "B", "C"]
+    assert settings.window.delete_button.isVisible()
+    settings.rename("D")
+    settings.window.go(Page.HEADS)
+    assert [head.name for head in settings.heads[-1]] == ["A", "B", "D"]
     assert settings.window.rows[2].state.text() == "Not calibrated"
     assert "4 points" in settings.window.rows[0].state.text()
 
 
-def test_wrong_address_opens_the_page_of_the_addresses(qapp: QApplication) -> None:
+def test_untouched_new_head_is_not_created(qapp: QApplication) -> None:
     settings = Settings(Page.HEADS)
-    settings.window.open_head(0)
-    form = settings.window.form
-    assert form is not None
+    opened_form(settings, None)
+    settings.window.step_back()
+    assert settings.window.page is Page.HEADS and settings.heads == []
+
+
+def test_click_on_the_path_is_not_lost_after_a_new_name(qapp: QApplication) -> None:
+    """The click takes the focus from the field, and that saves."""
+    settings = Settings(Page.HEADS)
+    form = opened_form(settings, 0)
+    qapp.processEvents()
+    form.name.setFocus()
+    settings.rename("C")
+    [step] = [b for b in settings.window.findChildren(QPushButton) if b.text() == "Moving heads"]
+    QTest.mousePress(step, Qt.MouseButton.LeftButton)
+    form.name.editingFinished.emit()
+    qapp.processEvents()
+    QTest.mouseRelease(step, Qt.MouseButton.LeftButton)
+    assert settings.window.page is Page.HEADS
+    assert settings.heads[-1][0].name == "C"
+
+
+def test_wrong_address_is_shown_on_both_pages(qapp: QApplication) -> None:
+    settings = Settings(Page.HEADS)
+    form = opened_form(settings, 0)
     form.address_button.click()
     assert settings.window.page is Page.ADDRESSES
     form.addresses["pan"].setText("no slash")
-    settings.window.cancel_button.click()
+    settings.window.step_back()
     assert settings.window.page is Page.HEAD
-    settings.window.save_button.click()
-    assert settings.window.page is Page.ADDRESSES and settings.window.error.text()
+    assert "address" in settings.window.error.text() and settings.heads == []
+    form.addresses["pan"].setText("/pan")
+    settings.window.save()
+    assert settings.window.error.text() == "" and settings.heads[-1][0].addresses.pan == "/pan"
 
 
 def test_head_is_deleted_after_a_question(
@@ -107,49 +256,36 @@ def test_head_is_deleted_after_a_question(
     assert settings.window.page is Page.HEADS and len(settings.window.rows) == 1
 
 
-@pytest.mark.parametrize(
-    ("answer", "saved", "page"),
-    [(None, 0, Page.HEAD), (False, 0, Page.CAMERA), (True, 1, Page.CAMERA)],
-)
-def test_other_page_asks_about_unsaved_changes(
-    qapp: QApplication,
-    monkeypatch: pytest.MonkeyPatch,
-    answer: bool | None,
-    saved: int,
-    page: Page,
+@pytest.mark.parametrize(("discard", "page"), [(False, Page.HEAD), (True, Page.CAMERA)])
+def test_leaving_asks_about_values_that_cannot_be_used(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch, discard: bool, page: Page
 ) -> None:
     settings = Settings(Page.HEADS)
     settings.window.open_head(0)
-    settings.rename("C")
-    monkeypatch.setattr(settings.window, "ask_to_save", returning(answer))
+    settings.rename("B")
+    monkeypatch.setattr(settings.window, "ask_to_discard", returning(discard))
     settings.window.go(Page.CAMERA)
-    assert len(settings.heads) == saved and settings.window.page is page
+    assert settings.heads == [] and settings.window.page is page
 
 
-def test_leaving_asks_only_when_something_was_changed(
-    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_leaving_saves_what_is_still_open(qapp: QApplication) -> None:
     settings = Settings()
     settings.window.source.rtsp.setText("rtsp://camera/2")
-    monkeypatch.setattr(settings.window, "ask_to_save", returning(None))
+    settings.window.advanced.loss_time.setValue(4)
     settings.window.leave()
-    assert not settings.closed
-    settings.window.source.rtsp.setText(VIDEO.address)
-    settings.window.leave()
-    assert settings.closed and settings.camera == []
+    [(video, advanced)] = settings.camera
+    assert settings.closed and video.address == "rtsp://camera/2" and advanced.loss_time == 4
+    QTest.qWait(SAVE_MS + 100)
+    assert len(settings.camera) == 1
 
 
-def test_keys_save_and_go_back(qapp: QApplication) -> None:
+def test_escape_goes_back(qapp: QApplication) -> None:
     settings = Settings(Page.HEADS)
     settings.window.open_head(0)
-    form = settings.window.form
-    assert form is not None
     settings.rename("C")
-    QTest.keyClick(form.name, Qt.Key.Key_Return)
-    assert settings.heads[-1][0].name == "C" and settings.window.page is Page.HEADS
-    settings.window.open_head(0)
     QTest.keyClick(settings.window, Qt.Key.Key_Escape)
     assert settings.window.page is Page.HEADS and not settings.closed
+    assert settings.heads[-1][0].name == "C"
     QTest.keyClick(settings.window, Qt.Key.Key_Escape)
     assert settings.closed
 
@@ -211,26 +347,27 @@ def test_settings_are_used_and_lead_to_the_calibration(
     assert calibrated == ["B"] and settings_of(operator) is None
 
 
-def test_unsaved_changes_keep_the_settings_open(
+def test_values_that_cannot_be_used_keep_the_settings_open(
     make: Make, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    operator = make(A)
+    operator = make(A, B)
     window = operator.window
     calibrated: list[str] = []
     monkeypatch.setattr(window, "calibrate", calibrated.append)
     view = opened(operator)
-    view.advanced.show_settings(AdvancedSettings())
-    view.source.show_source(VIDEO)
-    view.source.rtsp.setText("rtsp://camera/2")
-    monkeypatch.setattr(view, "ask_to_save", returning(None))
+    view.open_head(0)
+    assert view.form is not None
+    view.form.name.setText("B")
+    monkeypatch.setattr(view, "ask_to_discard", returning(False))
     window.calibration_menu.actions()[0].trigger()
     window.live_action.trigger()
     window.close()
     assert settings_of(operator) is view and window.isVisible()
     assert calibrated == []
-    monkeypatch.setattr(view, "ask_to_save", returning(False))
+    monkeypatch.setattr(view, "ask_to_discard", returning(True))
     window.live_action.trigger()
     assert settings_of(operator) is None
+    assert [head.name for head in window.config.heads] == ["A", "B"]
 
 
 def test_open_settings_are_unlocked_when_the_last_wash_is_released(make: Make) -> None:
@@ -249,7 +386,8 @@ def calibration_of(operator: Operator) -> CalibrationView | None:
     return operator.window._calibration  # pyright: ignore[reportPrivateUsage]
 
 
-def test_calibration_from_the_list_leads_back_to_the_list(make: Make) -> None:
+@pytest.mark.parametrize("way", ["toolbar", "escape"])
+def test_calibration_from_the_list_leads_back_to_the_list(make: Make, way: str) -> None:
     operator = make(A, B)
     view = opened(operator)
     operator.window.heads_action.trigger()
@@ -258,7 +396,12 @@ def test_calibration_from_the_list_leads_back_to_the_list(make: Make) -> None:
     assert calibration is not None and calibration.window() is operator.window
     assert calibration.isVisible() and not operator.window.video.isVisible()
     calibration.changed.emit(replace(B, points=()))
-    calibration.done_button.click()
+    if way == "toolbar":
+        operator.window.heads_action.trigger()
+    else:
+        operator.window.activateWindow()
+        assert QTest.qWaitForWindowActive(operator.window)
+        QTest.keyClick(calibration, Qt.Key.Key_Escape)
     after = settings_of(operator)
     assert after is not None and after.page is Page.HEADS
     assert after.rows[1].state.text() == "Not calibrated"
@@ -271,7 +414,7 @@ def test_calibration_from_the_menu_leads_back_to_the_picture(make: Make) -> None
     window.calibration_menu.actions()[1].trigger()
     calibration = calibration_of(operator)
     assert calibration is not None and "B" in calibration.title.text()
-    calibration.done_button.click()
+    window.live_action.trigger()
     assert calibration_of(operator) is None and settings_of(operator) is None
     assert window.video.isVisible()
 

@@ -473,7 +473,8 @@ class MainWindow(QMainWindow):
             self._remove_page(view)
 
     def _leave_page(self) -> bool:
-        """Returns `False` when the operator wants to stay there because of unsaved changes."""
+        """Returns `False` when the operator wants to stay there because of values that
+        cannot be used."""
         self._list_after = False
         self._wait_for_release(None)
         if self._calibration is not None:

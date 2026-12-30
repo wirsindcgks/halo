@@ -1,5 +1,6 @@
 """The choice of the camera or a video file, in the settings."""
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -14,12 +15,16 @@ from PySide6.QtWidgets import (
 from halo.core.settings import SourceKind, VideoSource
 from halo.ui.i18n import Translator
 from halo.ui.icons import icon
-from halo.ui.widgets import Switch, setting, side_by_side
+from halo.ui.widgets import Switch, WheelBlocker, note, setting, side_by_side
 
 CONTROL_WIDTH = 340
 
 
 class SourceForm(QWidget):
+    changed = Signal()
+    changing = Signal()
+    """A number, which may still change further."""
+
     def __init__(self, translator: Translator, source: VideoSource) -> None:
         super().__init__()
         self._text = translator.text
@@ -50,10 +55,21 @@ class SourceForm(QWidget):
         )
         for _, row in self._rows:
             rows.addWidget(row)
+        self.incomplete_note = note(self._text("source.incomplete"))
+        self.incomplete_note.setContentsMargins(4, 6, 4, 6)
+        rows.addWidget(self.incomplete_note)
         self.kind.currentIndexChanged.connect(self._show_rows)
         self.show_source(source)
+        for edit in (self.rtsp, self.file):
+            edit.textChanged.connect(self._show_rows)
+            edit.editingFinished.connect(self.changed)
+        self.kind.currentIndexChanged.connect(self.changed)
+        self.repeat.toggled.connect(self.changed)
+        self.device.valueChanged.connect(self.changing)
+        WheelBlocker(self)
 
     def show_source(self, source: VideoSource) -> None:
+        self.blockSignals(True)
         self.kind.setCurrentIndex(self.kind.findData(source.kind))
         self.repeat.setChecked(source.repeat)
         if source.kind is SourceKind.DEVICE and source.address.isdecimal():
@@ -63,16 +79,27 @@ class SourceForm(QWidget):
         elif source.kind is SourceKind.FILE:
             self.file.setText(source.address)
         self._show_rows()
+        self.blockSignals(False)
+        self.mark_saved()
+
+    def mark_saved(self) -> None:
         self._start = self.source()
 
     @property
     def is_changed(self) -> bool:
         return self.source() != self._start
 
+    @property
+    def is_complete(self) -> bool:
+        """Whether a camera can be opened with it, or none is wanted."""
+        source = self.source()
+        return source.kind is SourceKind.NONE or bool(source.address)
+
     def _show_rows(self) -> None:
         chosen = SourceKind(self.kind.currentData())
         for kind, row in self._rows:
             row.setVisible(kind is chosen)
+        self.incomplete_note.setVisible(not self.is_complete)
 
     def source(self) -> VideoSource:
         kind = SourceKind(self.kind.currentData())
@@ -89,3 +116,4 @@ class SourceForm(QWidget):
         name, _ = QFileDialog.getOpenFileName(self, self._text("source.title"), self.file.text())
         if name:
             self.file.setText(name)
+            self.changed.emit()

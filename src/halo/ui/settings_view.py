@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping
 from enum import Enum, auto
 from functools import partial
 
-from PySide6.QtCore import Qt, Signal, SignalInstance
+from PySide6.QtCore import Qt, QTimer, Signal, SignalInstance
 from PySide6.QtGui import (
     QIcon,
     QKeyEvent,
@@ -36,6 +36,8 @@ from halo.ui.theme import CAUTION, DARK_TEXT, GOOD, HEAD_COLOURS, WARNING
 from halo.ui.widgets import heading, note, scrolling, set_property
 
 BUTTON_HEIGHT = 44
+SAVE_MS = 400
+"""A number is saved when it has not changed for so long."""
 
 
 class Page(Enum):
@@ -111,7 +113,7 @@ class HeadRow(QFrame):
 
 
 class SettingsView(QWidget):
-    """Nothing changes before "Save". The list of the moving heads reports every change at once."""
+    """Every change is reported by itself, as soon as it is complete and can be used."""
 
     closed = Signal()
     """Back to the picture."""
@@ -143,6 +145,10 @@ class SettingsView(QWidget):
         """The index of the opened moving head, or `None` for a new one."""
         self._form: HeadForm | None = None
         self._form_pages: tuple[QWidget, ...] = ()
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(SAVE_MS)
+        self._save_timer.timeout.connect(self.save)
         self.setMinimumSize(400, 460)
 
         self._path = QHBoxLayout()
@@ -165,6 +171,9 @@ class SettingsView(QWidget):
         self.source = SourceForm(translator, config.video)
         self.advanced = AdvancedForm(translator, config.advanced)
         self._saved = config.video, config.advanced
+        for form in (self.source, self.advanced):
+            form.changed.connect(self.save)
+            form.changing.connect(self._save_timer.start)
         camera = QWidget()
         rows = QVBoxLayout(camera)
         rows.setContentsMargins(0, 0, 8, 16)
@@ -200,27 +209,12 @@ class SettingsView(QWidget):
         body.setContentsMargins(20, 16, 24, 0)
         body.setSpacing(12)
         body.addWidget(holder)
-        body.addWidget(self._pages, 1)
-
         self.error = QLabel()
         self.error.setStyleSheet(f"color: {WARNING}; font-weight: bold")
         self.error.setWordWrap(True)
-        self.cancel_button = QPushButton()
-        self.cancel_button.clicked.connect(self.step_back)
-        self.save_button = QPushButton(icon("check", DARK_TEXT), self._text("settings.save"))
-        set_property(self.save_button, "primary", True)
-        self.save_button.clicked.connect(self.save)
-        foot = QFrame()
-        foot.setObjectName("foot")
-        foot_row = QHBoxLayout(foot)
-        foot_row.setContentsMargins(32, 12, 32, 12)
-        foot_row.addWidget(self.error, 1)
-        foot_row.addWidget(self.cancel_button)
-        foot_row.addWidget(self.save_button)
-        for button in (self.cancel_button, self.save_button):
-            button.setMinimumHeight(BUTTON_HEIGHT)
+        body.addWidget(self.error)
+        body.addWidget(self._pages, 1)
 
-        self._foot_row = foot_row
         middle = QHBoxLayout()
         column = QWidget()
         column.setMaximumWidth(CONTENT_WIDTH)
@@ -231,7 +225,6 @@ class SettingsView(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addLayout(middle, 1)
-        layout.addWidget(foot)
         for button, key in ((self.add_button, "heads.add"), (self.delete_button, "heads.delete")):
             button.setToolTip(self._text(key))
             button.setAccessibleName(self._text(key))
@@ -242,8 +235,6 @@ class SettingsView(QWidget):
         """In a narrow window, some buttons show only their icons."""
         super().resizeEvent(event)
         narrow = self.width() < NARROW
-        side = 12 if narrow else 24
-        self._foot_row.setContentsMargins(side, 12, max(0, self.width() - CONTENT_WIDTH) + side, 12)
         if narrow == self._is_narrow:
             return
         self._is_narrow = narrow
@@ -276,6 +267,8 @@ class SettingsView(QWidget):
         taken = [other.name for i, other in enumerate(self._heads) if i != index]
         self._form = HeadForm(self._translator, self._profiles, head, taken)
         self._form.addresses_wanted.connect(partial(self._show, Page.ADDRESSES))
+        self._form.changed.connect(self.save)
+        self._form.changing.connect(self._save_timer.start)
         self._form_pages = scrolling(self._form), scrolling(self._form.address_page)
         for page in self._form_pages:
             self._pages.addWidget(page)
@@ -284,43 +277,40 @@ class SettingsView(QWidget):
             self._form.name.setFocus()
 
     def save(self) -> bool:
-        """Returns whether the values could be used."""
+        """Report what has changed. Returns whether the values could be used."""
+        self._save_timer.stop()
         if self._page is Page.CAMERA:
             self._save_camera()
-            self.closed.emit()
             return True
-        if not self._save_head():
-            return False
-        self._show(Page.HEADS)
-        return True
+        return self._save_head()
 
-    def ask_to_save(self) -> bool | None:
-        """`None`: stay here."""
+    def ask_to_discard(self) -> bool:
+        """`False`: stay here."""
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(self._text("settings.title"))
-        box.setText(self._text("settings.unsaved"))
-        save = box.addButton(self._text("settings.save"), QMessageBox.ButtonRole.AcceptRole)
+        box.setText(self._text("settings.not_saved", problem=self.error.text()))
         drop = box.addButton(self._text("settings.drop"), QMessageBox.ButtonRole.DestructiveRole)
-        stay = box.addButton(self._text("dialog.cancel"), QMessageBox.ButtonRole.RejectRole)
-        box.setDefaultButton(save)
+        stay = box.addButton(self._text("settings.stay"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(stay)
         box.setEscapeButton(stay)
         box.exec()
         clicked = box.clickedButton()
         box.deleteLater()
-        return True if clicked is save else False if clicked is drop else None
+        return clicked is drop
 
     def step_back(self) -> None:
-        """One page back, without saving."""
+        """One page back."""
         if self._page is Page.ADDRESSES:
             self._show(Page.HEAD)
         elif self._page is Page.HEAD:
-            self._show(Page.HEADS)
+            self.go(Page.HEADS)
         else:
-            self.closed.emit()
+            self.leave()
 
     def leave(self) -> bool:
-        """Back to the picture, unless the operator wants to stay because of unsaved changes."""
+        """Back to the picture, unless the operator wants to stay because of values that cannot
+        be used."""
         if not self._may_leave():
             return False
         self.closed.emit()
@@ -333,7 +323,7 @@ class SettingsView(QWidget):
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape:
             self.step_back()
-        elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self._page is not Page.HEADS:
+        elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.save()
         else:
             super().keyPressEvent(event)
@@ -344,51 +334,44 @@ class SettingsView(QWidget):
 
     def _may_leave(self) -> bool:
         """Nothing that was changed gets lost unnoticed."""
-        if self._page is Page.CAMERA:
-            changed = self.source.is_changed or self.advanced.is_changed
-        else:
-            changed = self._form is not None and self._form.is_changed
-        if not changed:
-            return True
-        answer = self.ask_to_save()
-        if answer is None:
-            return False
-        if self._page is not Page.CAMERA:
-            return not answer or self._save_head()
-        if answer:
-            self._save_camera()
-        else:
+        if not self.save():
+            return self.ask_to_discard()
+        if self._page is Page.CAMERA and not self.source.is_complete:
             self.source.show_source(self._saved[0])
-            self.advanced.show_settings(self._saved[1])
         return True
 
     def _save_camera(self) -> None:
         # What was not changed keeps its exact value from the file.
         source, advanced = self._saved
-        if self.source.is_changed:
+        if self.source.is_changed and self.source.is_complete:
             source = self.source.source()
+            self.source.mark_saved()
         if self.advanced.is_changed:
             advanced = self.advanced.settings()
+            self.advanced.mark_saved()
         if (source, advanced) != self._saved:
             self._saved = source, advanced
             self.camera_saved.emit(source, advanced)
-        self.source.show_source(source)
-        self.advanced.show_settings(advanced)
 
     def _save_head(self) -> bool:
-        assert self._form is not None
+        self.error.clear()
+        if self._form is None or not self._form.is_changed:
+            return True
         try:
             head = self._form.head()
         except InvalidDevice as error:
-            self._show(Page.ADDRESSES if error.key == "address" else Page.HEAD)
             self.error.setText(self._text(f"head.error.{error.key}"))
             return False
-        if self._edited is None:
-            self._change((*self._heads, head))
-        elif head != self._heads[self._edited]:
-            at = self._edited
+        self._form.mark_saved()
+        at = len(self._heads) if self._edited is None else self._edited
+        self._edited = at
+        if head != next(iter(self._heads[at : at + 1]), None):
             self._change((*self._heads[:at], head, *self._heads[at + 1 :]))
-        self._close_form()
+        if self._page is Page.HEAD:
+            # Only the text: a click on the path that has caused this must still find its button.
+            self.title.setText(head.name)
+            self.title.setToolTip(head.name)
+            self.delete_button.show()
         return True
 
     def _delete(self) -> None:
@@ -409,6 +392,7 @@ class SettingsView(QWidget):
         self.calibrate_wanted.emit(name)
 
     def _close_form(self) -> None:
+        self._save_timer.stop()
         self._form = None
         self._edited = None
         for page in self._form_pages:
@@ -422,14 +406,14 @@ class SettingsView(QWidget):
         if page is Page.HEADS:
             self._fill_list()
         self._page = page
-        self.error.clear()
+        self.save()  # Also shows what is wrong.
+        # Always there for a moving head: nothing may move below the mouse pointer when a text
+        # appears during a click.
+        self.error.setVisible(self._form is not None)
         self._pages.setCurrentIndex(list(Page).index(page))
         self._show_path(page)
         self.add_button.setVisible(page is Page.HEADS)
         self.delete_button.setVisible(page is Page.HEAD and self._edited is not None)
-        self.save_button.setVisible(page is not Page.HEADS)
-        key = {Page.HEADS: "dialog.close", Page.ADDRESSES: "settings.back"}
-        self.cancel_button.setText(self._text(key.get(page, "dialog.cancel")))
 
     def _show_path(self, page: Page) -> None:
         """Where the operator is. The steps before are buttons."""
@@ -462,10 +446,10 @@ class SettingsView(QWidget):
             arrow = QLabel("›")
             set_property(arrow, "title", True)
             self._path.addWidget(arrow)
-        title = ShortLabel(last)
-        title.setToolTip(last)
-        set_property(title, "title", True)
-        self._path.addWidget(title, 1)
+        self.title = ShortLabel(last)
+        self.title.setToolTip(last)
+        set_property(self.title, "title", True)
+        self._path.addWidget(self.title, 1)
 
     def _fill_list(self) -> None:
         while (item := self._list_rows.takeAt(0)) is not None:
