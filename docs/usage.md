@@ -67,13 +67,15 @@ stays valid until the new one is closed.
 
 ## 4. Operate
 
-Each moving head has a card on the picture, which says what it does. Two clicks light someone: "Take
-control" on the card, then the person or the position in the picture.
+Each moving head has a card on the picture, which says what it does. Two clicks light someone: first the
+card, then the person or the position in the picture.
 
 ![W1 follows a person, W2 lights a position](images/operate.png)
 
-The bar below the picture belongs to the selected moving head. Taking control selects it; to select another
-one, click its name. The number keys take and release control. The last line of the bar says what to do next.
+A click on a card selects the moving head, and the bar below the picture belongs to it. As long as it is free,
+Halo sends nothing for it: only the click in the picture takes control. A click that cannot be used, for
+example outside the allowed area, does not take control. The number keys take and release control. The last
+line of the bar says what to do next.
 
 > **Always click people on the chest, not on the feet or the floor.** Halo is calibrated for the upper
 > body: a click on the chest makes the wash light the person at exactly this place. A click on the floor
@@ -81,7 +83,8 @@ one, click its name. The number keys take and release control. The last line of 
 > applies to positions and to calibration points. When a wash follows a person, Halo finds the right
 > height itself, and a click anywhere on the person is enough.
 
-- **Take control:** Halo takes control of the moving head. It stays dark until you choose a target.
+- **Take control** is only needed to take a moving head from the lighting software before you choose a target.
+  It stays dark until then.
 - **Automatic** is chosen at first. Click a person with a box: the wash follows them. Click beside the
   persons, at chest height: the wash moves there in the dark, waits until it has arrived, fades in and
   stays. If you miss a person, just click them again.
@@ -95,13 +98,14 @@ one, click its name. The number keys take and release control. The last line of 
   selected moving head. Changes apply at once, and until Halo is closed unless you store them, together with
   the maximum brightness.
 - **Release:** the wash fades out, following ends, and the lighting software controls the moving head again.
-  **Release all** at the top right does this for all moving heads.
+  **Release all** at the top right does this for all moving heads. A released moving head is no longer
+  selected, so an accidental click in the picture does not take control again: click its card first.
 
 Every person who is detected has a white box. It has the colour of the moving head and its name while it
 follows the person; a lit position has a square. A cone of light leads from the card of the selected moving
 head to its target. All of this is grey while the light is off.
 
-While Halo controls the selected moving head, its name is shown at the mouse pointer in its colour.
+The name of the selected moving head is shown at the mouse pointer in its colour, also while it is still free.
 Without a name, a click aims no moving head. In "Automatic", the person whom a click would choose is
 highlighted. A click on the name of another moving head in the picture aims the selected one at the same
 person or position. To select another moving head, click its card. When a click cannot be used, a note beside

@@ -78,8 +78,10 @@ def test_moving_head_without_a_target_needs_no_waiting(make: Make) -> None:
 def test_nothing_can_be_taken_over_while_halo_waits(make: Make) -> None:
     operator = make(SLOW, B)
     light(operator)
-    operator.card("B").select_button.click()
     choose(operator, 0)
+    operator.card("B").select_button.click()
+    operator.point_at(0.5, 0.5)
+    assert operator.window.video.cursor().shape() == Qt.CursorShape.ArrowCursor
     for name in ("A", "B"):
         assert not operator.card(name).quick_button.isEnabled()
     assert not operator.bar().control_button.isVisible()
@@ -91,6 +93,18 @@ def test_nothing_can_be_taken_over_while_halo_waits(make: Make) -> None:
     assert note is not None and "calibration" in note[1]
     assert calibration_of(operator) is None
     assert not operator.window.engine.status("B").engaged
+
+
+def test_calibration_ends_the_selection(make: Make) -> None:
+    operator = make(SLOW, B)
+    light(operator)
+    choose(operator, 1)
+    operator.wait_for(lambda: calibration_of(operator) is not None)
+    calibration = calibration_of(operator)
+    assert calibration is not None
+    calibration.done_button.click()
+    operator.click(0.5, 0.5)
+    assert operator.window.engine.all_released
 
 
 def test_open_settings_of_a_moving_head_do_not_hide_the_waiting(make: Make) -> None:

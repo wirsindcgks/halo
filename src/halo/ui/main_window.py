@@ -498,7 +498,7 @@ class MainWindow(QMainWindow):
         # Open settings would later overwrite the new points.
         if not self._leave_page():
             return
-        self.engine.disengage_all()
+        self._operation.release_all()
         if self.engine.all_released:
             self._open_calibration(name, from_list)
         else:
