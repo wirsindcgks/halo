@@ -91,8 +91,8 @@ click on a card without Shift selects only this moving head again.
 > **Always click people on the chest, not on the feet or the floor.** Halo is calibrated for the upper
 > body: a click on the chest makes the wash light the person at exactly this place. A click on the floor
 > counts as the chest of someone who stands closer to the camera, so the light misses the person. This
-> applies to positions and to calibration points. When a wash follows a person, Halo finds the right
-> height itself, and a click anywhere on the person is enough.
+> applies to positions and to calibration points. When a wash follows a person, Halo lights
+> their chest by itself, and a click anywhere on the person is enough.
 
 - **Take control** is only needed to take a moving head from the lighting software before you choose a target.
   It stays dark until then.

@@ -22,8 +22,9 @@ HEAD_X = {"W1": -3.0, "W2": 3.0}
 """The moving heads by name, spread evenly."""
 CAMERA_DISTANCE = 2.5
 """In front of the stage: 1 m behind the truss."""
-TARGET_HEIGHT = 1.1
-"""The middle of a standing person's box as the camera sees it, above the stage."""
+TARGET_HEIGHT = 1.3
+"""The target of a followed person, `Person.y`, as the camera sees it, above the stage. Measured
+with the detection on the simulated stage: 1.20 to 1.34 m."""
 PERSON_HEIGHT = 1.9
 PICTURE_WIDTH = 1920
 PICTURE_HEIGHT = 1080
