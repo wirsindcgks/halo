@@ -11,12 +11,32 @@ AGILITY_WEAK = 0.02
 AGILITY_STRONG = 0.00005
 """How much the filter expects a person to change speed, for the weakest and the strongest
 smoothing (spectral density of the acceleration, in picture sizes² per s³)."""
+AGILITY_SPRINT = 0.04
+"""The same while the person moves differently than expected, for example starts to run."""
+SURPRISE = (2.0, 4.0)
+"""How much the detections have to be off to the same side for that, in units of the noise."""
+SURPRISE_TIME = 0.15
+"""Time constant for finding out that a person moves differently than expected."""
 SPEED_NOISE = 0.2
 """How unsure the speed is at the start, in picture sizes per second."""
+STEADY_TIME = 0.15
+"""So long after a frame, the expected motion goes on evenly. Covers the usual time between two
+detections, so that the light does not slow down before each one."""
 COAST_TIME = 0.5
-"""Without new detections, the expected motion comes to rest with this time constant."""
+"""After it, the expected motion comes to rest with this time constant."""
 BLEND_TIME = 0.1
 """Time constant that spreads the correction by a new detection over several outputs."""
+BLEND_TIME_FAST = 0.05
+FAST = (0.08, 0.2)
+"""Between these speeds, the shorter blend time takes over, in picture sizes per second."""
+WALKING = (0.01, 0.06)
+"""Between these speeds, standing changes to walking, in picture sizes per second."""
+LEADING = (0.03, 0.08)
+"""Between these speeds, the lead time sets in. Later than walking, because it also makes the
+trembling of the box larger."""
+REST_DISTANCE = 0.02
+"""How far the light can be off until it follows a standing person at full speed, in picture sizes.
+Smaller differences come from the trembling box and from arms."""
 
 
 class MotionFilter:
@@ -24,15 +44,23 @@ class MotionFilter:
 
     `move` predicts the position for the current moment. So it bridges the time between two camera
     frames, the delay of the detection and short gaps.
+
+    Noise is off to all sides, a person who starts, stops or turns always to the same one. So the
+    filter becomes quick when the detections are off to the same side for a moment. And while the
+    person stands, the output hardly follows small changes.
     """
 
-    def __init__(self, smoothing: float) -> None:
-        """`smoothing` goes from 0 (follows at once) to 1 (very calm, but slower)."""
+    def __init__(self, smoothing: float, lead_time: float = 0.0) -> None:
+        """`smoothing` goes from 0 (follows at once) to 1 (very calm, but slower). `lead_time` is
+        how far ahead of a walking person `move` aims, in seconds."""
+        self._lead_time = lead_time
         self._agility = AGILITY_WEAK * (AGILITY_STRONG / AGILITY_WEAK) ** smoothing
         self._time: float | None = None
         # One row for the position and one for the speed, one column for x and one for y.
         self._state = np.zeros((2, 2))
         self._spread = np.zeros((2, 2))
+        self._surprise = np.zeros(2)
+        """How much the last detections were off to the same side, in units of the noise."""
         self._output: NDArray[np.float64] | None = None
         self._output_time = 0.0
 
@@ -55,9 +83,16 @@ class MotionFilter:
         step = np.array([[1.0, elapsed], [0.0, 1.0]])
         growth = np.array([[elapsed**3 / 3, elapsed**2 / 2], [elapsed**2 / 2, elapsed]])
         state = step @ self._state
-        spread = step @ self._spread @ step.T + self._agility * growth
+        spread = step @ self._spread @ step.T
+        error = measured - state[0]
+        expected = spread[0, 0] + self._agility * growth[0, 0] + MEASUREMENT_NOISE**2
+        share = 1 - math.exp(-elapsed / SURPRISE_TIME)
+        self._surprise += share * (error / math.sqrt(expected) - self._surprise)
+        sprint = _ramp(math.hypot(*self._surprise.tolist()), *SURPRISE)
+        agility = self._agility + sprint * (AGILITY_SPRINT - self._agility)
+        spread = spread + agility * growth
         gain = spread[:, 0] / (spread[0, 0] + MEASUREMENT_NOISE**2)
-        self._state = state + np.outer(gain, measured - state[0])
+        self._state = state + np.outer(gain, error)
         self._spread = spread - np.outer(gain, spread[0])
         self._time = timestamp
 
@@ -68,14 +103,29 @@ class MotionFilter:
         else:
             # The output follows the prediction with a delay. Aiming ahead by the same time
             # cancels the delay for an even motion.
-            share = 1 - math.exp(-max(now - self._output_time, 0.0) / BLEND_TIME)
-            ahead = self._predict(now + BLEND_TIME)
-            self._output = self._output + share * (ahead - self._output)
+            speed = math.hypot(*self._state[1].tolist())
+            walking = _ramp(speed, *WALKING)
+            blend_time = BLEND_TIME + _ramp(speed, *FAST) * (BLEND_TIME_FAST - BLEND_TIME)
+            way = (
+                self._predict(now, blend_time + _ramp(speed, *LEADING) * self._lead_time)
+                - self._output
+            )
+            share = 1 - math.exp(-max(now - self._output_time, 0.0) / blend_time)
+            share *= max(walking, _ramp(math.hypot(*way.tolist()), 0.0, REST_DISTANCE))
+            self._output = self._output + share * way
         self._output_time = now
         x, y = self._output.tolist()
         return x, y
 
-    def _predict(self, now: float) -> NDArray[np.float64]:
+    def _predict(self, now: float, ahead: float = 0.0) -> NDArray[np.float64]:
+        """Where the person is `ahead` seconds after `now`, at the speed left by then."""
         elapsed = max(now - self.last_seen, 0.0)
-        coasted = COAST_TIME * (1 - math.exp(-elapsed / COAST_TIME))
-        return self._state[0] + self._state[1] * coasted
+        left = math.exp(-max(elapsed - STEADY_TIME, 0.0) / COAST_TIME)
+        gone = min(elapsed, STEADY_TIME) + COAST_TIME * (1 - left)
+        return self._state[0] + self._state[1] * (gone + left * ahead)
+
+
+def _ramp(value: float, low: float, high: float) -> float:
+    """Rise smoothly from 0 at `low` to 1 at `high`."""
+    share = min(max((value - low) / (high - low), 0.0), 1.0)
+    return share * share * (3 - 2 * share)

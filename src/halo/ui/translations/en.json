@@ -102,6 +102,7 @@
   "detection.short": "{rate} FPS",
   "advanced.title": "Detection",
   "advanced.smoothing": "Smoothing",
+  "advanced.lead_time": "Lead time",
   "advanced.loss_time": "Loss time",
   "advanced.min_rate": "Warning",
   "advanced.model": "Model",
@@ -222,6 +223,7 @@
   "head.addresses": "Addresses",
   "head.addresses_note": "Halo fills in the addresses from the target program and the name. Change them only for your own OSC profiles.",
   "advanced.smoothing_detail": "Strong is calm, but slower.",
+  "advanced.lead_time_detail": "Aims ahead of walking persons. Raise it if the light lags behind.",
   "advanced.loss_time_detail": "After it, the wash fades out.",
   "advanced.min_rate_detail": "When the person detection has fewer FPS"
 }

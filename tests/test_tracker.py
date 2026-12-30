@@ -84,3 +84,69 @@ def test_lost_person_is_remembered_for_the_given_time() -> None:
     tracker.update([], 3.0)
     [after] = tracker.update([person(0.5)], 3.5)
     assert after.id == before.id
+
+
+def test_running_person_keeps_the_id_at_a_low_rate() -> None:
+    """At first, the speed is unknown, and the boxes do not overlap."""
+    tracker = Tracker()
+    ids = {p.id for i in range(8) for p in tracker.update([person(0.1 + 0.08 * i)], i / 7)}
+    assert len(ids) == 1
+
+
+def test_box_far_away_is_another_person() -> None:
+    tracker = Tracker()
+    [first] = tracker.update([person(0.2)], 0.0)
+    [second] = tracker.update([person(0.5)], 0.1)
+    assert first.id != second.id
+
+
+def test_second_box_around_the_same_person_starts_no_track() -> None:
+    tracker = Tracker()
+    [before] = tracker.update([person(0.5)], 0.0)
+    wide = Detection(0.42, 0.3, 0.53, 0.7, 0.6)
+    [after] = tracker.update([person(0.5, confidence=0.55), wide], 0.1)
+    assert after.id == before.id
+    assert after.x == pytest.approx(0.5)
+
+
+def test_two_new_boxes_around_the_same_person_are_one_person() -> None:
+    assert len(Tracker().update([person(0.5), person(0.505, confidence=0.8)], 0.0)) == 1
+
+
+def test_person_without_a_sure_box_is_missing_at_the_expected_place() -> None:
+    tracker = Tracker()
+    for i in range(12):
+        tracker.update([person(0.2 + 0.01 * i), person(0.8)], i / RATE)
+    [place] = tracker.missing([person(0.8), person(0.32, confidence=0.2)], 12 / RATE)
+    assert (place.left + place.right) / 2 == pytest.approx(0.32, abs=0.01)
+    assert tracker.missing([person(0.8), person(0.32)], 12 / RATE) == []
+
+
+def test_missing_person_is_not_expected_far_away() -> None:
+    """Nobody walks on evenly for two seconds without being seen."""
+    tracker = Tracker()
+    for i in range(12):
+        tracker.update([person(0.2 + 0.02 * i)], i / RATE)
+    [place] = tracker.missing([], 11 / RATE + 1.9)
+    assert (place.left + place.right) / 2 < 0.2 + 0.02 * 11 + 0.15
+
+
+def test_only_the_persons_seen_last_are_missing_when_there_are_many() -> None:
+    tracker = Tracker()
+    for i in range(6):
+        tracker.update([person(0.1), person(0.3), person(0.5), person(0.7)], i / RATE)
+    tracker.update([person(0.5), person(0.7)], 6 / RATE)
+    places = tracker.missing([], 7 / RATE)
+    assert sorted(round((p.left + p.right) / 2, 1) for p in places) == [0.5, 0.7]
+
+
+def test_something_taken_for_a_person_once_is_not_missing() -> None:
+    tracker = Tracker()
+    tracker.update([person(0.5)], 0.0)
+    assert tracker.missing([], 0.1) == []
+
+
+def test_the_same_box_continues_only_one_track() -> None:
+    tracker = Tracker()
+    tracker.update([person(0.5), person(0.56)], 0.0)
+    assert len(tracker.update([person(0.53), person(0.531, confidence=0.6)], 0.1)) == 1

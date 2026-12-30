@@ -134,3 +134,29 @@ def test_rate_counts_the_finished_detections() -> None:
     reader.close()
     wait_for(lambda: worker.rate == 0)
     worker.close()
+
+
+def test_detector_looks_closer_where_a_person_is_missing() -> None:
+    place = Detection(0.5, 0.1, 0.7, 0.9, 0.9)
+    found_there = Detection(0.52, 0.1, 0.72, 0.9, 0.6)
+
+    class Closer(FakePersonDetector):
+        def look_closer(self, frame: Frame, place: Detection) -> Detection:
+            self.place = place
+            return found_there
+
+    detector = Closer([PERSON])
+    asked: list[tuple[list[Detection], float]] = []
+
+    def missing(found: list[Detection], now: float) -> list[Detection]:
+        asked.append((found, now))
+        return [place]
+
+    results: list[list[Detection]] = []
+    worker = DetectionWorker(lambda: detector, lambda frame, found: results.append(found), missing)
+    worker.set_reader(FrameReader(lambda: FakeVideoInput(frames(1))))
+    wait_for(lambda: bool(results))
+    worker.close()
+    assert asked == [([PERSON], 0.0)]
+    assert detector.place == place
+    assert results == [[PERSON, found_there]]

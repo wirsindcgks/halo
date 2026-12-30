@@ -224,7 +224,7 @@ class Walk:
 
     def __init__(self, head: MovingHead, x: float, speed: float = 0.0) -> None:
         self.engine, self.output = make_engine(head)
-        self.engine.set_advanced(AdvancedSettings(loss_time=1.0))
+        self.engine.set_advanced(AdvancedSettings(loss_time=1.0, lead_time=0.0))
         self.name = head.name
         self.x, self.speed = x, speed
         self.now = next(CLOCK) + 1000
@@ -253,7 +253,7 @@ def test_short_gap_is_bridged_by_the_prediction() -> None:
     walk.go(1.5)
     before = last_pan(walk.output, "S")
     assert walk.go(0.5, visible=False) == [1.0] * 20
-    assert last_pan(walk.output, "S") - before == pytest.approx(100 * 0.15 * 0.32, abs=1.5)
+    assert last_pan(walk.output, "S") - before == pytest.approx(100 * 0.15 * 0.4, abs=1.5)
     assert set(walk.go(1)) == {1.0}
     assert last_pan(walk.output, "S") == pytest.approx(100 * walk.x, abs=1.5)
 

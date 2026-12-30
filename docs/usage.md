@@ -116,7 +116,7 @@ a list below the picture; to arrange them, make the window wider. "Release all" 
 At the top right, Halo says whether the person detection is fast enough: its FPS are the detections per
 second. Point at it to see their number and the hardware. A small window shows only the coloured dot, and the rate when it is too slow.
 
-When a person was not detected for longer than the loss time (1 s), or leaves the allowed area, the wash
+When a person was not detected for longer than the loss time (1.5 s), or leaves the allowed area, the wash
 fades out. Choose the person again to go on. When two people cross, the wash can end up on the wrong one:
 click the right person to correct it.
 
@@ -143,10 +143,15 @@ from the farther end of the range.
 ## 5. Adjust the detection
 
 **Camera** also has the settings of the detection: the model, the resolution, the hardware, the smoothing,
-the loss time and the warning. **Live** leads back to the picture. "Release all" stays visible.
+the lead time, the loss time and the warning. **Live** leads back to the picture. "Release all" stays visible.
 20 FPS (detections per second) or more are good. Below 12, a warning appears at the top right: choose
 a smaller model or a lower resolution then. A larger model mixes up fewer people, if the computer is fast
 enough for it.
+
+The camera, the network and the moving head all need a moment, so the light would always be a little behind a
+walking person. The **lead time** makes up for that. Let somebody walk evenly across the stage: raise it if the
+light is behind them, and lower it if the light is ahead. A long lead time makes the light overshoot more when
+the person stops. A change applies to persons you click from then on.
 
 ## If something does not work
 
@@ -177,7 +182,11 @@ Positions can always be used, also while the detection does not work.
 - **A person has no box:** choose a higher resolution or a larger model, and more light on the stage if
   possible. A camera high above the stage makes it harder, see
   [Detection from above](simulation.md#detection-from-above).
-- **The wash trembles or lags behind:** more **Smoothing** makes it calmer, less makes it faster.
+- **The wash trembles:** more **Smoothing** makes it calmer, but slower.
+- **The wash lags behind a walking person:** raise the **Lead time**, see
+  [Adjust the detection](#5-adjust-the-detection).
+- **The wash loses a person in bright light:** if they are plain white in the picture, lower the exposure of the
+  camera. The detection needs to see some details.
 
 ### Calibration
 

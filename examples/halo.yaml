@@ -66,5 +66,6 @@ advanced:
   resolution: 640
   acceleration: auto # auto, cpu, cuda, mps, directml or openvino
   smoothing: 0.5 # From 0 (at once) to 1 (very calm)
-  loss_time: 1 # A wash fades out when its person was not detected for this long
+  lead_time: 0.3 # Aims this far ahead of a walking person
+  loss_time: 1.5 # A wash fades out when its person was not detected for this long
   min_rate: 12 # Below this number of detections per second, a warning is shown
