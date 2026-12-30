@@ -66,6 +66,38 @@ def test_position_outside_the_area_is_ignored() -> None:
     assert output.sent == []
 
 
+def test_target_takes_control() -> None:
+    engine, output = make_engine()
+    engine.see([Person(1, Detection(0.4, 0.4, 0.6, 0.6, 0.9))], 0.0)
+    assert engine.go_to("A", 0.5, 0.5) and engine.follow("B", 1)
+    assert engine.status("A").engaged and engine.status("B").engaged
+    run(engine)
+    assert {name for name, _ in output.sent} == {"A", "B"}
+
+
+def test_target_that_cannot_be_lit_does_not_take_control() -> None:
+    engine, output = make_engine(A, replace(B, points=()))
+    engine.see([Person(1, Detection(0.0, 0.4, 0.2, 0.6, 0.9))], 0.0)
+    assert not engine.go_to("A", 0.1, 0.5)
+    assert not engine.follow("A", 1) and not engine.follow("A", 2)
+    assert not engine.go_to("B", 0.5, 0.5)
+    run(engine)
+    assert engine.all_released and output.sent == []
+
+
+def test_target_during_the_release_takes_control_again() -> None:
+    engine, output = make_engine(replace(A, settings=replace(FAST, fade_out=1)))
+    engine.go_to("A", 0.5, 0.5)
+    run(engine)
+    engine.disengage("A")
+    run(engine)
+    assert not engine.status("A").released
+    assert engine.go_to("A", 0.3, 0.5)
+    run(engine, 100)
+    assert output.released == []
+    assert output.sent[-1][1].pan == pytest.approx(30) and output.sent[-1][1].dimmer == 1
+
+
 def test_moving_heads_run_independently() -> None:
     engine, output = make_engine()
     engine.engage("A")

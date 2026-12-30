@@ -31,7 +31,7 @@ not run directly.
 
 5. In Halo, click **Camera**, then "Open configuration" at the bottom of the page, and open
    `my-stage.yaml` in your user folder. Halo opens it again by itself at the next start.
-6. The picture of the simulated camera appears. Take control of W1 and choose a position or a person, as described
+6. The picture of the simulated camera appears. Click the card of W1 and then a position or a person, as described
    in [Set up and use Halo](usage.md#4-operate). The light shows in the window of the stage and in Halo.
 
 Positions work at once. The person detection needs some time after each start, about half a minute on a
