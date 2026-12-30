@@ -141,12 +141,19 @@ a list below the picture; to arrange them, make the window wider. "Release all" 
 At the top right, Halo says whether the person detection is fast enough: its FPS are the detections per
 second. Point at it to see their number and the hardware. A small window shows only the coloured dot, and the rate when it is too slow.
 
-When a person was not detected for longer than the loss time (1.5 s), or leaves the allowed area, the wash
-fades out. Choose the person again to go on. When two people cross, the wash can end up on the wrong one:
-click the right person to correct it.
+When a person is not detected for a moment, the wash goes on where they should be. If somebody new appears
+there within the loss time (1.5 s), the wash takes them for the same person and follows them. If nobody does,
+the wash stays there, still lit, and its card says "Person lost". Click the person to go on, or switch off
+the light. This also happens when somebody leaves the stage unseen, for example behind a curtain. When two
+people cross or one of them was not detected, the wash can end up on the wrong one: click the right person to
+correct it.
+
+When a person leaves the allowed area, the wash waits at its edge for a moment (0.3 s) and then fades out.
+Choose the person again when they are back.
 
 A red bar in the picture says when the camera delivers no new pictures. Washes at a position stay where
-they are; washes that follow a person fade out. Halo connects to the camera again by itself.
+they are; washes that follow a person stay lit where the person should be, after the loss time as washes at a
+position. Halo connects to the camera again by itself.
 
 ### Waiting time
 
@@ -175,9 +182,8 @@ the operation:
 
 - **New target:** the wash moves there at once, without a waiting time. If its light is on in the lighting
   software, the audience sees the move. Make it dark there first if you do not want that.
-- **A lost person:** when a person was not detected for longer than the loss time, or leaves the allowed area,
-  Halo cannot fade out. The wash stays where it is, still lit, and the card says "Person lost". Choose a new
-  target or release the moving head.
+- **A person outside the allowed area:** Halo cannot fade out. The wash stays at the edge, still lit, and the
+  card says "Person lost". Choose a new target or release the moving head.
 - **Release:** the lighting software takes over at once, without a fade. In Lightkey, this also removes a
   dimmer override that you have set by hand, see [Set up Lightkey](lightkey.md#3-create-the-moving-heads-in-halo).
 

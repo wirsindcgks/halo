@@ -38,6 +38,19 @@ REST_DISTANCE = 0.02
 """How far the light can be off until it follows a standing person at full speed, in picture sizes.
 Smaller differences come from the trembling box and from arms."""
 
+REAPPEAR_NOISE = 0.015
+"""How much the first positions after a gap are off, in picture sizes: often, the box does not have
+the whole person yet."""
+REAPPEAR_AGILITY = 0.02
+"""How much a person who is not seen is expected to change speed, as `AGILITY_WEAK`."""
+TURN = 0.5
+"""The same for a person who was moving: somebody who runs can turn round. In shares of the way they
+would have gone on."""
+REACH = 3.0
+"""How far from the expected position a person can appear again, in units of its uncertainty."""
+MAX_REACH = 0.25
+"""The same in picture sizes, however long the gap is."""
+
 
 class MotionFilter:
     """A Kalman filter for a position with a speed.
@@ -116,6 +129,34 @@ class MotionFilter:
         self._output_time = now
         x, y = self._output.tolist()
         return x, y
+
+    def expected(self, now: float) -> tuple[float, float]:
+        """Where the person should be at this moment, without the lead time."""
+        x, y = self._predict(now).tolist()
+        return x, y
+
+    def misfit(self, x: float, y: float, now: float) -> float | None:
+        """How badly a detection at this moment fits the person who is not seen any more, or `None`
+        when it is too far away. Of several persons, the lowest value is the most probable one."""
+        elapsed = max(now - self.last_seen, 0.0)
+        step = np.array([1.0, elapsed])
+        variance = float(step @ self._spread @ step) + REAPPEAR_NOISE**2
+        variance += REAPPEAR_AGILITY * elapsed**3 / 3
+        variance += (TURN * math.hypot(*self._state[1].tolist()) * elapsed) ** 2
+        deviation = min(math.sqrt(variance), MAX_REACH / REACH)
+        distance = math.dist((x, y), self.expected(now)) / deviation
+        if distance > REACH:
+            return None
+        # -2 log of the density of the normal distribution, without the constant part.
+        return distance**2 + 4 * math.log(deviation)
+
+    def continue_with(self, other: "MotionFilter") -> None:
+        """The person has turned up again as the one of the other filter. The output goes there
+        without a jump."""
+        self._time = other._time
+        self._state = other._state.copy()
+        self._spread = other._spread.copy()
+        self._surprise = other._surprise.copy()
 
     def _predict(self, now: float, ahead: float = 0.0) -> NDArray[np.float64]:
         """Where the person is `ahead` seconds after `now`, at the speed left by then."""

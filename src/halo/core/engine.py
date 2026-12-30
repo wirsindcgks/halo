@@ -1,5 +1,6 @@
 """Runs all moving heads: turns positions in the picture into light values."""
 
+import itertools
 import logging
 import threading
 import time
@@ -19,6 +20,14 @@ UPDATES_PER_SECOND = 40
 LEAVING_TIME = 0.3
 """A person has left the allowed area when all detections for so long were outside, in seconds. A
 trembling box at the edge or a single wrong detection is no reason to switch off."""
+CONFIRMED = (3, 0.15)
+"""A new person can take the place of a missing one after so many detections in a row and so many
+seconds. Single wrong detections must not attract a wash."""
+PERSON_SMOOTHING = 0.5
+"""Of the estimate that decides who is who; the same for all moving heads."""
+REMEMBERED = 5.0
+"""So much longer than the loss time, the engine remembers a person, in seconds. It has to be longer
+than in the tracker, so that nobody who comes back with the old number counts as new."""
 _AT_ONCE = WashSettings(wait_time=0.0, fade_in=0.0, fade_out=0.0)
 
 
@@ -35,7 +44,8 @@ class HeadStatus:
     light: bool
     """Whether the operator wants light at the target."""
     lost: bool
-    """The last target was a person who disappeared or left the allowed area."""
+    """The last target was a person who disappeared or left the allowed area. After somebody has
+    disappeared, the wash stays active at their last position."""
     position: tuple[float, float] | None
     """The current target in the picture."""
     person: int | None
@@ -52,6 +62,37 @@ def _axes(head: MovingHead) -> tuple[tuple[Range, float], ...]:
 
 def _travel(head: MovingHead) -> Travel | None:
     return Travel(_axes(head)) if head.is_timed else None
+
+
+class _Known:
+    """A person who is or was detected, no matter whether a wash follows them."""
+
+    def __init__(self, person: Person, now: float) -> None:
+        self.motion = MotionFilter(PERSON_SMOOTHING)
+        self.first_seen = now
+        self.first_place = person.x, person.y
+        self._row_start = now
+        self._row = 0
+        """Number of the latest detections without a gap."""
+        self.established = False
+        """Was detected often enough at some time."""
+        self.has_replaced = False
+        """Has taken the place of a missing person."""
+        self.is_replaced = False
+        """Is missing, and somebody has taken their place."""
+
+    def see(self, person: Person, now: float, last_frame: float) -> None:
+        if self.motion.last_seen != last_frame:
+            self._row_start, self._row = now, 0
+        self._row += 1
+        self.is_replaced = False
+        self.motion.see(person.x, person.y, now)
+        self.established = self.established or self.is_confirmed
+
+    @property
+    def is_confirmed(self) -> bool:
+        count, seconds = CONFIRMED
+        return self._row >= count and self.motion.last_seen - self._row_start >= seconds
 
 
 class _Head:
@@ -94,7 +135,22 @@ class _Head:
         elif timestamp - self.outside_since >= LEAVING_TIME:
             self.lose_person()
 
+    def change_person(self, number: int, motion: MotionFilter) -> None:
+        """The person has turned up again with another number."""
+        if self.motion is not None:
+            self.person = number
+            self.motion.continue_with(motion)
+
+    def stay(self, now: float) -> None:
+        """The person was not seen for too long. The wash stays where they should be."""
+        if self.motion is not None:
+            self.follow_to(*self.motion.expected(now))
+        self.person = None
+        self.motion = None
+        self.lost = True
+
     def lose_person(self) -> None:
+        """The person has left the allowed area."""
         self.person = None
         self.motion = None
         self.lost = True
@@ -127,6 +183,7 @@ class Engine:
         self._output = output
         self._heads: dict[str, _Head] = {}
         self._persons: dict[int, Person] = {}
+        self._known: dict[int, _Known] = {}
         self._seen_at = 0.0
         self._advanced = AdvancedSettings()
         self._lock = threading.RLock()
@@ -221,11 +278,54 @@ class Engine:
         """Take over the persons found in the frame with this time stamp."""
         with self._lock:
             self._persons = {person.id: person for person in persons}
+            for number, person in self._persons.items():
+                known = self._known.get(number)
+                if known is None:
+                    known = self._known[number] = _Known(person, timestamp)
+                known.see(person, timestamp, self._seen_at)
             self._seen_at = timestamp
+            self._replace_missing(timestamp)
             for entry in self._heads.values():
                 person = self._persons.get(entry.person or 0)
                 if person is not None:
                     entry.see_person(person, timestamp)
+
+    def _replace_missing(self, now: float) -> None:
+        """Let new persons take the place of missing ones who most probably are the same."""
+        oldest = now - self._advanced.loss_time
+        self._known = {
+            number: known
+            for number, known in self._known.items()
+            if known.motion.last_seen >= oldest - REMEMBERED
+        }
+        followed = {entry.person for entry in self._heads.values()}
+        missing: list[int] = []
+        new: list[int] = []
+        for number, known in self._known.items():
+            if number in self._persons:
+                if known.is_confirmed and not known.has_replaced:
+                    new.append(number)
+            elif known.motion.last_seen >= oldest and not known.is_replaced:
+                if known.established or number in followed:
+                    missing.append(number)
+        pairs: list[tuple[float, int, int]] = []
+        for old, number in itertools.product(missing, new):
+            motion, person = self._known[old].motion, self._known[number]
+            if person.first_seen <= motion.last_seen:
+                continue  # Both were there at the same time.
+            misfit = motion.misfit(*person.first_place, person.first_seen)
+            if misfit is not None:
+                pairs.append((misfit, old, number))
+        done: set[int] = set()
+        for _, old, number in sorted(pairs):
+            if old in done or number in done:
+                continue
+            done |= {old, number}
+            self._known[old].is_replaced = True
+            self._known[number].has_replaced = True
+            for entry in self._heads.values():
+                if entry.person == old:
+                    entry.change_person(number, self._known[number].motion)
 
     def _start(self, entry: _Head, x: float, y: float, person: int | None) -> bool:
         aim = entry.aim_at(x, y)
@@ -260,7 +360,7 @@ class Engine:
         if entry.motion is None or not entry.control.is_active:
             return
         if now - entry.motion.last_seen > self._advanced.loss_time:
-            entry.lose_person()
+            entry.stay(now)
         else:
             entry.follow_to(*entry.motion.move(now))
 
