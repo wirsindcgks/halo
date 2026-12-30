@@ -254,9 +254,11 @@ def test_wash_moves_evenly_between_the_camera_frames() -> None:
 class Walk:
     """A wash that follows one person, with a detection for every 4th output."""
 
-    def __init__(self, head: MovingHead, x: float, speed: float = 0.0) -> None:
+    def __init__(
+        self, head: MovingHead, x: float, speed: float = 0.0, lead_time: float = 0.0
+    ) -> None:
         self.engine, self.output = make_engine(head)
-        self.engine.set_advanced(AdvancedSettings(loss_time=1.0, lead_time=0.0))
+        self.engine.set_advanced(AdvancedSettings(loss_time=1.0, lead_time=lead_time))
         self.name = head.name
         self.x, self.speed = x, speed
         self.now = next(CLOCK) + 1000
@@ -312,6 +314,50 @@ def test_leaving_the_area_fades_out_and_ends_tracking() -> None:
     walk.speed = -0.15
     assert walk.go(2) == []
     assert not walk.engine.status("S").active
+
+
+def test_person_who_turns_round_at_the_edge_stays_lit() -> None:
+    walk = Walk(SLOW, 0.3, speed=0.35, lead_time=0.3)
+    walk.go(1)
+    dimmers = walk.go((0.79 - walk.x) / 0.35)
+    walk.speed = -0.35
+    dimmers += walk.go(1)
+    assert set(dimmers) == {1.0}
+    pans = [values.pan for _, values in walk.output.sent]
+    assert max(pans) == pytest.approx(80)  # It waits at the edge and never aims outside.
+    assert walk.engine.status("S").person == 1
+
+
+@pytest.mark.parametrize("outside", [1, 2])
+def test_short_time_outside_the_area_keeps_the_light_on(outside: int) -> None:
+    walk = Walk(SLOW, 0.78)
+    walk.go(1)
+    walk.x = 0.82
+    dimmers = walk.go(outside * 0.1)
+    walk.x = 0.78
+    dimmers += walk.go(1)
+    assert set(dimmers) == {1.0}
+    assert walk.engine.status("S").person == 1
+
+
+def test_trembling_box_at_the_edge_keeps_the_light_on() -> None:
+    walk = Walk(SLOW, 0.79)
+    walk.go(1)
+    dimmers: list[float] = []
+    for x in (0.81, 0.82, 0.79) * 10:
+        walk.x = x
+        dimmers += walk.go(0.1)
+    assert set(dimmers) == {1.0}
+
+
+def test_person_outside_the_area_fades_out_after_a_moment() -> None:
+    walk = Walk(SLOW, 0.78)
+    walk.go(1)
+    walk.x = 0.83
+    assert set(walk.go(0.3)) == {1.0}
+    assert walk.go(0.7)[-1] == 0
+    status = walk.engine.status("S")
+    assert (status.active, status.lost) == (False, True)
 
 
 def test_wash_at_a_position_does_not_need_a_person() -> None:
@@ -472,8 +518,8 @@ def test_lost_person_with_an_external_dimmer_is_reported() -> None:
     engine.see([seen(1, 0.5)], 0)
     assert engine.follow("A", 1)
     engine.update(0)
-    engine.see([seen(1, 0.95)], 0.1)
     for step in range(1, 40):
+        engine.see([seen(1, 0.95)], step * 0.025)
         engine.update(step * 0.025)
     status = engine.status("A")
     assert (status.engaged, status.active, status.lost) == (True, False, True)

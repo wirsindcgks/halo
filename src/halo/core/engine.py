@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
-from halo.core.area import contains
+from halo.core.area import contains, nearest_inside
 from halo.core.calibration import CalibrationError, Interpolator
 from halo.core.control import Aim, HeadControl
 from halo.core.devices import MovingHead, Range
@@ -16,6 +16,9 @@ from halo.core.smoothing import MotionFilter
 from halo.core.travel import Travel
 
 UPDATES_PER_SECOND = 40
+LEAVING_TIME = 0.3
+"""A person has left the allowed area when all detections for so long were outside, in seconds. A
+trembling box at the edge or a single wrong detection is no reason to switch off."""
 _AT_ONCE = WashSettings(wait_time=0.0, fade_in=0.0, fade_out=0.0)
 
 
@@ -58,6 +61,8 @@ class _Head:
         self.person: int | None = None
         self.motion: MotionFilter | None = None
         """The motion of the person."""
+        self.outside_since: float | None = None
+        """Since when all detections were outside the area: the time stamp of the first one."""
         self.lost = False
         self.aim: Aim | None = None
         """For the current target."""
@@ -78,6 +83,17 @@ class _Head:
         except CalibrationError as error:
             self.problem = error.key
 
+    def see_person(self, person: Person, timestamp: float) -> None:
+        if self.motion is None:
+            return
+        self.motion.see(person.x, person.y, timestamp)
+        if contains(self.head.area, person.x, person.y):
+            self.outside_since = None
+        elif self.outside_since is None:
+            self.outside_since = timestamp
+        elif timestamp - self.outside_since >= LEAVING_TIME:
+            self.lose_person()
+
     def lose_person(self) -> None:
         self.person = None
         self.motion = None
@@ -88,14 +104,20 @@ class _Head:
         self.lost = False
         self.control.disengage()
 
-    def aim_at(self, x: float, y: float, last: Aim | None = None) -> Aim | None:
-        """Pan, tilt and zoom for this position, or `None` when it is not allowed.
-
-        `last` is the aim before, when the wash is following.
-        """
+    def aim_at(self, x: float, y: float) -> Aim | None:
+        """Pan, tilt and zoom for this position, or `None` when it is not allowed."""
         if self.interpolator is None or not contains(self.head.area, x, y):
             return None
-        return self.interpolator(x, y, last)
+        return self.interpolator(x, y)
+
+    def follow_to(self, x: float, y: float) -> None:
+        """The target has moved. Outside the allowed area, the wash waits at the edge."""
+        if self.interpolator is None:  # The new calibration cannot be used.
+            self.lose_person()
+            return
+        self.position = nearest_inside(self.head.area, x, y)
+        self.aim = self.interpolator(*self.position, self.aim)
+        self.control.track(self.aim)
 
 
 class Engine:
@@ -202,8 +224,8 @@ class Engine:
             self._seen_at = timestamp
             for entry in self._heads.values():
                 person = self._persons.get(entry.person or 0)
-                if person is not None and entry.motion is not None:
-                    entry.motion.see(person.x, person.y, timestamp)
+                if person is not None:
+                    entry.see_person(person, timestamp)
 
     def _start(self, entry: _Head, x: float, y: float, person: int | None) -> bool:
         aim = entry.aim_at(x, y)
@@ -213,6 +235,7 @@ class Engine:
         entry.position = (x, y)
         entry.person = person
         entry.motion = None
+        entry.outside_since = None
         entry.lost = False
         if person is not None:
             entry.motion = MotionFilter(self._advanced.smoothing, self._advanced.lead_time)
@@ -236,15 +259,10 @@ class Engine:
     def _follow_motion(self, entry: _Head, now: float) -> None:
         if entry.motion is None or not entry.control.is_active:
             return
-        position = entry.motion.move(now)
-        aim = entry.aim_at(*position, entry.aim)
-        is_lost = now - entry.motion.last_seen > self._advanced.loss_time
-        if is_lost or aim is None:  # The person is gone or has left the allowed area.
+        if now - entry.motion.last_seen > self._advanced.loss_time:
             entry.lose_person()
         else:
-            entry.position = position
-            entry.aim = aim
-            entry.control.track(aim)
+            entry.follow_to(*entry.motion.move(now))
 
 
 class ControlLoop:
