@@ -173,7 +173,8 @@ def test_wash_follows_the_chosen_person() -> None:
     for _ in range(80):
         engine.see([seen(2, 0.7), seen(1, 0.4)], next(CLOCK))
         run(engine, 1)
-    assert last_pan(output, "A") == pytest.approx(40, abs=0.5)
+    # The beam has a radius of 10°. After a stop, the wash stays where the person is well lit.
+    assert last_pan(output, "A") == pytest.approx(40, abs=5)
 
 
 def test_followed_person_behind_the_head_makes_pan_go_on() -> None:
@@ -523,6 +524,22 @@ def test_person_outside_the_area_fades_out_after_a_moment() -> None:
     assert walk.go(0.7)[-1] == 0
     status = walk.engine.status("S")
     assert (status.active, status.lost) == (False, True)
+
+
+def test_after_a_stop_a_wide_wash_stays_and_a_narrow_one_moves_back() -> None:
+    way_back: dict[int, float] = {}
+    for zoom in (4, 40):
+        points = tuple(replace(point, zoom=zoom) for point in POINTS)
+        head = replace(SLOW, points=points, area=(), zoom_range=(1, 50))
+        walk = Walk(head, 0.3, speed=0.15, lead_time=0.3)
+        walk.go(2)
+        walk.speed = 0
+        walk.go(3)
+        pans = [values.pan for _, values in walk.output.sent]
+        way_back[zoom] = max(pans) - pans[-1]
+        assert abs(pans[-1] - 100 * walk.x) < 0.8 * zoom / 2  # still inside the even light
+    assert way_back[4] > 3
+    assert way_back[40] < 0.7 * way_back[4]
 
 
 def test_wash_at_a_position_does_not_need_a_person() -> None:

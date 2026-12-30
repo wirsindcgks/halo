@@ -198,7 +198,7 @@ enough for it.
 The camera, the network and the moving head all need a moment, so the light would always be a little behind a
 walking person. The **lead time** makes up for that. Let somebody walk evenly across the stage: raise it if the
 light is behind them, and lower it if the light is ahead. A long lead time makes the light overshoot more when
-the person stops. A change applies to persons you click from then on.
+the person stops. The light then moves back slowly, and stays where it is while the person is still well lit. A change applies to persons you click from then on.
 
 ## If something does not work
 

@@ -25,9 +25,10 @@ flowchart LR
 3. `Tracker` gives each person a number that stays the same across frames.
 4. `Engine` knows the target of every moving head: a position or a person. For a person, `MotionFilter`
    predicts where they are now. This bridges the time between two detections. It hardly moves while the
-   person stands, follows quickly when they start or stop, and aims ahead of them by the lead time. When
-   the person is missing, a new one can take their place: `Engine` compares where both are, once for all
-   moving heads. After the loss time, the wash becomes one at a position.
+   person stands, follows quickly when they start or stop, and aims ahead of them by the lead time. After a
+   stop, it moves back slowly, and hardly while the beam still lights the person well. When the person is
+   missing, a new one can take their place: `Engine` compares where both are, once for all moving heads.
+   After the loss time, the wash becomes one at a position.
 5. `Interpolator` turns the position in the picture into pan, tilt and zoom, with the calibration points of
    the moving head. Outside the allowed area, a click is refused. A wash that follows a person waits at
    the edge, and fades out when the person was detected outside for a moment.

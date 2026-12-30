@@ -34,6 +34,21 @@ WALKING = (0.01, 0.06)
 LEADING = (0.03, 0.08)
 """Between these speeds, the lead time sets in. Later than walking, because it also makes the
 trembling of the box larger."""
+PACE_TIME = 0.6
+"""Time constant of the usual speed. A person whose speed is far below it is stopping."""
+STOPPING = (0.5, 0.9)
+"""Between these shares of the usual speed, the lead time sets in. So it is gone long before the
+person stands."""
+TURNED = (0.4, 0.8)
+"""The same for the speed in another direction, from which on the person has turned. Less is only
+the estimate, which swings back a little after a stop."""
+RETURN_TIME = 0.4
+"""After a stop, the light is ahead of the person and moves back with this time constant."""
+RETURN_TIME_LIT = 4.0
+"""The same while the person is well lit, so that nobody sees it."""
+WELL_LIT = (0.4, 0.6)
+"""Between these distances from the middle of the beam, a person is not well lit any more, in shares
+of its radius. A beam is even up to about 0.8, and a person is about 0.5 m wide."""
 REST_DISTANCE = 0.02
 """How far the light can be off until it follows a standing person at full speed, in picture sizes.
 Smaller differences come from the trembling box and from arms."""
@@ -61,6 +76,9 @@ class MotionFilter:
     Noise is off to all sides, a person who starts, stops or turns always to the same one. So the
     filter becomes quick when the detections are off to the same side for a moment. And while the
     person stands, the output hardly follows small changes.
+
+    When the person stops, the output is ahead of them, because Halo sees the stop too late. It then
+    moves back slowly, and hardly at all while they are well lit.
     """
 
     def __init__(self, smoothing: float, lead_time: float = 0.0) -> None:
@@ -74,6 +92,10 @@ class MotionFilter:
         self._spread = np.zeros((2, 2))
         self._surprise = np.zeros(2)
         """How much the last detections were off to the same side, in units of the noise."""
+        self._pace: NDArray[np.float64] = np.zeros(2)
+        """The usual speed lately, with its direction."""
+        self._heading: NDArray[np.float64] = np.zeros(2)
+        """The direction in which the person walked last."""
         self._output: NDArray[np.float64] | None = None
         self._output_time = 0.0
 
@@ -109,26 +131,52 @@ class MotionFilter:
         self._spread = spread - np.outer(gain, spread[0])
         self._time = timestamp
 
-    def move(self, now: float) -> tuple[float, float]:
-        """Return the smooth position for this moment. Call it with increasing times."""
+    def move(self, now: float, beside: float = 1.0) -> tuple[float, float]:
+        """Return the smooth position for this moment. Call it with increasing times. `beside` says
+        how far the person is from the middle of the beam, in shares of its radius."""
         if self._output is None:
             self._output = self._predict(now)
         else:
             # The output follows the prediction with a delay. Aiming ahead by the same time
             # cancels the delay for an even motion.
-            speed = math.hypot(*self._state[1].tolist())
+            elapsed = max(now - self._output_time, 0.0)
+            velocity = self._state[1]
+            speed = math.hypot(*velocity.tolist())
+            self._pace += (1 - math.exp(-elapsed / PACE_TIME)) * (velocity - self._pace)
+            pace = math.hypot(*self._pace.tolist())
+            even = _ramp(speed / max(pace, 1e-9), *STOPPING)
             walking = _ramp(speed, *WALKING)
             blend_time = BLEND_TIME + _ramp(speed, *FAST) * (BLEND_TIME_FAST - BLEND_TIME)
-            way = (
-                self._predict(now, blend_time + _ramp(speed, *LEADING) * self._lead_time)
-                - self._output
-            )
-            share = 1 - math.exp(-max(now - self._output_time, 0.0) / blend_time)
+            lead_time = _ramp(speed, *LEADING) * even * self._lead_time
+            way = self._predict(now, blend_time + lead_time) - self._output
+            if pace > LEADING[1]:
+                self._heading = self._pace / pace
+            share = 1 - math.exp(-elapsed / blend_time)
             share *= max(walking, _ramp(math.hypot(*way.tolist()), 0.0, REST_DISTANCE))
+            ahead = -float(way @ self._heading)
+            if ahead > 0:
+                slowly = self._way_back(elapsed, blend_time, even, walking, beside)
+                way = way + max(1 - slowly / share, 0.0) * ahead * self._heading if share else way
             self._output = self._output + share * way
         self._output_time = now
         x, y = self._output.tolist()
         return x, y
+
+    def _way_back(
+        self, elapsed: float, blend_time: float, even: float, walking: float, beside: float
+    ) -> float:
+        """Which share of the way back the output goes now. After a stop, the light is too far
+        ahead, and going back at once looks restless."""
+        velocity, heading = self._state[1], self._heading
+        forward = max(float(velocity @ heading), 0.0)
+        turned = math.hypot(*(velocity - forward * heading).tolist())
+        pace = math.hypot(*self._pace.tolist())
+        stopping = _ramp(pace, *LEADING) * (1 - even)
+        stopping *= 1 - _ramp(turned / max(pace, 1e-9), *TURNED)
+        lit = 1 - _ramp(beside, *WELL_LIT)
+        return_time = RETURN_TIME * (RETURN_TIME_LIT / RETURN_TIME) ** lit
+        slow = max(stopping, lit * (1 - walking))
+        return 1 - math.exp(-elapsed / (blend_time * (return_time / blend_time) ** slow))
 
     def expected(self, now: float) -> tuple[float, float]:
         """Where the person should be at this moment, without the lead time."""

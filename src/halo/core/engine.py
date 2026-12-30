@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from halo.core.area import contains, nearest_inside
-from halo.core.calibration import CalibrationError, Interpolator
+from halo.core.calibration import CalibrationError, Interpolator, angle_between
 from halo.core.control import Aim, HeadControl
 from halo.core.devices import MovingHead, Range
 from halo.core.interfaces import LightOutput, Person
@@ -134,6 +134,14 @@ class _Head:
             self.outside_since = timestamp
         elif timestamp - self.outside_since >= LEAVING_TIME:
             self.lose_person()
+
+    def beside(self, x: float, y: float) -> float:
+        """How far this position is from the middle of the beam, in shares of its radius."""
+        if self.interpolator is None or self.aim is None:
+            return 1.0
+        zoom = self.aim[2]
+        angle = angle_between(self.aim, self.interpolator(x, y, self.aim))
+        return angle / (zoom / 2) if zoom > 0 else 1.0
 
     def change_person(self, number: int, motion: MotionFilter) -> None:
         """The person has turned up again with another number."""
@@ -362,7 +370,8 @@ class Engine:
         if now - entry.motion.last_seen > self._advanced.loss_time:
             entry.stay(now)
         else:
-            entry.follow_to(*entry.motion.move(now))
+            beside = entry.beside(*entry.motion.expected(now))
+            entry.follow_to(*entry.motion.move(now, beside))
 
 
 class ControlLoop:
