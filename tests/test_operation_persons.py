@@ -1,5 +1,6 @@
 """Detected persons in the main view."""
 
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from fakes import FakePersonDetector
 from operation import A, B, Make, Operator
 from PySide6.QtTest import QTest
 
-from halo.core.interfaces import Detection
+from halo.core.interfaces import Detection, Person
 from halo.core.settings import Acceleration, AdvancedSettings, SourceKind, VideoSource
 from halo.ui.theme import HEAD_COLOURS, LIGHT_OFF
 
@@ -209,6 +210,25 @@ def test_position_is_lit_on_a_person_until_the_release(make: Make, video: VideoS
     assert operator.bar().automatic_button.isChecked()
     operator.click(0.3, 0.3)
     assert operator.window.engine.status("A").person is not None
+
+
+def test_names_of_all_followers_are_shown_while_the_person_is_not_detected(make: Make) -> None:
+    operator = make(replace(A, area=B.area), B)
+    engine = operator.window.engine
+    now = time.perf_counter()
+    engine.see([Person(1, LEFT)], now - 0.1)
+    assert engine.follow("A", 1)
+    engine.see([Person(1, replace(LEFT, left=0.22, right=0.42))], now)
+    assert engine.follow("B", 1)
+    engine.see([], now)
+    operator.refresh()
+    view = operator.window.video
+    a, b = view.targets
+    assert a.person == b.person == 1 and a.position != b.position
+    view.grab()
+    tags = {name: rect for rect, name in view._tags}  # pyright: ignore[reportPrivateUsage]
+    assert tags["A"].top() == tags["B"].top()
+    assert not tags["A"].intersects(tags["B"])
 
 
 def test_lost_person_is_chosen_again_with_one_click(make: Make, video: VideoSource) -> None:
