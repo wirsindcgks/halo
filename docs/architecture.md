@@ -49,7 +49,7 @@ them all, and `MainWindow.refresh` opens it as soon as they have faded out.
 |---|---|---|
 | Main thread | Qt, `MainWindow` | Shows the newest frame and the state every 15 ms, and passes clicks on |
 | `video` | `FrameReader` | Waits for the camera; a new one for each source |
-| `detection` | `DetectionWorker` | Loads the model, finds the persons, runs the `Tracker` and tells the `Engine` |
+| `detection` | `DetectionWorker` | Loads the libraries at once and the model with the first picture, finds the persons, runs the `Tracker` and tells the `Engine` |
 | `control` | `ControlLoop` | Calls `Engine.update` 40 times per second, which sends the values |
 
 - The light moves evenly because the `control` thread waits neither for the detection nor for the user

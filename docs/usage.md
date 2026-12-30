@@ -73,6 +73,10 @@ stays valid until the new one is closed.
 
 ## 4. Operate
 
+> **Start Halo at least five minutes before the show.** Positions work at once, but following a person only
+> works when the person detection runs. That usually takes less than half a minute, but can take more than a
+> minute when the computer is busy. It is ready when its FPS appear at the top right.
+
 Each moving head has a card on the picture, which says what it does. Two clicks light someone: first the
 card, then the person or the position in the picture.
 
@@ -221,7 +225,11 @@ If the camera and the calibration are fine but the moving head does not react, s
 
 Positions can always be used, also while the detection does not work.
 
-- **"The person detection is starting…":** this takes up to half a minute, and longer the first time.
+- **"The person detection is starting…":** this usually takes less than half a minute, but can take more than a
+  minute when the computer is busy, and longer the first time. Halo reads more than a thousand small files for
+  it, and the virus scanner checks each one. So close programs you do not need, wait until an update or a virus
+  scan is over, and leave Halo open until the show. Halo starts with this as soon as it is open, also
+  without a camera.
 - **"The person detection does not work":** the message says why. The first start needs internet to download
   the model, and so does every model you choose for the first time. Start Halo again after that.
 - **"The person detection runs on the CPU":** the chosen hardware does not work. See

@@ -50,6 +50,43 @@ def test_model_is_not_loaded_before_the_first_picture() -> None:
     worker.close()
 
 
+def test_detection_is_prepared_before_the_first_picture() -> None:
+    prepared, go_on = threading.Event(), threading.Event()
+    steps: list[str] = []
+
+    def prepare() -> None:
+        steps.append("prepare")
+        prepared.set()
+        go_on.wait(3)
+
+    def load() -> PersonDetector:
+        steps.append("load")
+        return FakePersonDetector([])
+
+    worker = DetectionWorker(load, lambda frame, found: None, prepare=prepare)
+    assert prepared.wait(3)
+    assert worker.state is WorkerState.LOADING
+    go_on.set()
+    wait_for(lambda: worker.state is WorkerState.WAITING)
+    assert steps == ["prepare"]
+    worker.set_reader(FrameReader(lambda: FakeVideoInput(frames(1))))
+    wait_for(lambda: worker.state is WorkerState.RUNNING)
+    assert steps == ["prepare", "load"]
+    worker.close()
+
+
+def test_failing_preparation_does_not_stop_the_detection() -> None:
+    def prepare() -> None:
+        raise ImportError("blocked")
+
+    worker = DetectionWorker(
+        lambda: FakePersonDetector([]), lambda frame, found: None, prepare=prepare
+    )
+    worker.set_reader(FrameReader(lambda: FakeVideoInput(frames(1))))
+    wait_for(lambda: worker.state is WorkerState.RUNNING)
+    worker.close()
+
+
 def test_missing_model_is_reported() -> None:
     def load() -> PersonDetector:
         raise DetectorError("no model")

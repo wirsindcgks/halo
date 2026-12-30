@@ -34,8 +34,9 @@ not run directly.
 6. The picture of the simulated camera appears. Click the card of W1 and then a position or a person, as described
    in [Set up and use Halo](usage.md#4-operate). The light shows in the window of the stage and in Halo.
 
-Positions work at once. The person detection needs some time after each start, about half a minute on a
-laptop, and downloads its model the first time. Until then, Halo says that it is starting.
+Positions work at once. The person detection needs some time after each start, usually less than half a minute
+on a laptop, but more than a minute when the computer is busy, and downloads its model the first time. Until
+then, Halo says that it is starting.
 
 If there is no picture, check that the window of the stage is still open. It says "Halo is watching" when
 Halo is connected.
