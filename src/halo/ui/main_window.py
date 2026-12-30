@@ -183,27 +183,46 @@ class MainWindow(QMainWindow):
         self._toolbar = bar
         self._detection = detection
         self._compact: bool | None = None
-        self._full_width = 0
+        self._widths: dict[bool, int] = {}
+        """What the toolbar needs, compact or with its texts."""
         self._measure_toolbar()
 
     def _measure_toolbar(self) -> None:
         """A toolbar hides what does not fit. "Release all" must always be there."""
-        widths: list[int] = []
         for compact in (True, False):
             self._show_compact(compact)
-            widgets = [self._toolbar.widgetForAction(a) for a in self._toolbar.actions()]
-            for widget in widgets:
-                widget.ensurePolished()  # Its size depends on the style sheet.
-            hints = [max(w.sizeHint().width(), w.minimumWidth()) for w in widgets]
-            widths.append(sum(hints) + TOOLBAR_SPACE * len(hints) + 2 * MARGIN)
-        least, self._full_width = widths
-        self._toolbar.setMinimumWidth(least)
-        self.setMinimumWidth(least)
-        self._show_compact(self.width() < self._full_width)
+            self._widths[compact] = self._toolbar_width()
+        self._toolbar.setMinimumWidth(self._widths[True])
+        self.setMinimumWidth(self._widths[True])
+        self._show_compact(self.width() < self._widths[False])
+        self._arrange_toolbar()
+
+    def _toolbar_width(self) -> int:
+        """What the toolbar needs as it is now."""
+        widgets = [self._toolbar.widgetForAction(a) for a in self._toolbar.actions()]
+        for widget in widgets:
+            widget.ensurePolished()  # Its size depends on the style sheet.
+        hints = [max(w.sizeHint().width(), w.minimumWidth()) for w in widgets]
+        parts = sum(hints) + TOOLBAR_SPACE * len(hints) + 2 * MARGIN
+        return max(parts, self._toolbar.sizeHint().width())
+
+    def _check_toolbar(self) -> None:
+        """Only after the window has opened, the fonts of this screen are certain. Without this, the
+        window could get some pixels too narrow for "Release all"."""
+        if self._compact is not None and self._toolbar_width() != self._widths[self._compact]:
+            self._measure_toolbar()
+
+    def _arrange_toolbar(self) -> None:
+        """At once: until Qt does it, "Release all" could be hidden for a moment."""
+        layout = self._toolbar.layout()
+        if layout is not None:
+            layout.invalidate()
+            layout.activate()
 
     def showEvent(self, event: QShowEvent) -> None:
-        self._measure_toolbar()  # Only now the fonts of this screen are certain.
+        self._measure_toolbar()
         super().showEvent(event)
+        QTimer.singleShot(0, self, self._check_toolbar)
 
     def _show_compact(self, compact: bool) -> None:
         """Without the texts of the toolbar, for a narrow window."""
@@ -226,7 +245,10 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
-        self._show_compact(self.width() < self._full_width)
+        compact = self.width() < self._widths[False]
+        if compact != self._compact:
+            self._show_compact(compact)
+            self._arrange_toolbar()
 
     @property
     def config(self) -> Config:

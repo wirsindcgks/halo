@@ -145,6 +145,23 @@ def test_everything_has_the_same_distance_to_the_window(make: Make, size: tuple[
     assert calibration is not None and edges(calibration.view)[:2] == (MARGIN, top)
 
 
+def test_release_all_is_visible_in_the_smallest_window(make: Make, qapp: QApplication) -> None:
+    window = make(A).window
+    before = qapp.styleSheet()
+    try:
+        for size in (12, 14, 16, 18, 20, 22):  # The fonts differ between systems.
+            window.hide()
+            qapp.setStyleSheet(STYLE.replace("font-size: 14px", f"font-size: {size}px"))
+            window.show()
+            QApplication.processEvents()
+            window.resize(window.minimumWidth(), 760)
+            QApplication.processEvents()
+            assert window.width() == window.minimumWidth()
+            assert window.release_all_button.isVisible(), size
+    finally:
+        qapp.setStyleSheet(before)
+
+
 def test_pages_say_what_they_are_for(make: Make) -> None:
     operator = make(A)
     window = operator.window
