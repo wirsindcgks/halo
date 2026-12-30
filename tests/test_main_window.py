@@ -17,6 +17,7 @@ from halo.ui import main_window
 from halo.ui.calibration_view import SAVE_MS, CalibrationView
 from halo.ui.i18n import Translator
 from halo.ui.main_window import MainWindow
+from halo.ui.settings_view import SettingsView
 
 CAMERA = Config(video=VideoSource(SourceKind.FILE, "missing.avi"))
 
@@ -145,18 +146,25 @@ def test_broken_configuration_is_shown_at_start(make_window: MakeWindow, tmp_pat
     assert "halo.yaml" in notice
 
 
+def settings_of(window: MainWindow) -> SettingsView:
+    view = window._settings  # pyright: ignore[reportPrivateUsage]
+    assert view is not None
+    return view
+
+
 def test_configuration_is_saved_under_a_new_name_and_opened_again(
     make_window: MakeWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     window = make_window()
     window.change_config(CAMERA)
     choose(monkeypatch, "getSaveFileName", tmp_path / "other")
-    window.save_as_action.trigger()
+    window.source_action.trigger()
+    settings_of(window).save_as_button.click()
     assert (tmp_path / "other.yaml").exists()
     window.change_config(Config())
     window.change_config(CAMERA)
     choose(monkeypatch, "getOpenFileName", tmp_path / "halo.yaml")
-    window.open_action.trigger()
+    settings_of(window).open_button.click()
     assert window.config == CAMERA
     assert notices(window) == []
 
@@ -167,7 +175,8 @@ def test_opening_a_broken_file_shows_a_notice(
     window = make_window()
     (tmp_path / "bad.yaml").write_text("- 1", encoding="utf-8")
     choose(monkeypatch, "getOpenFileName", tmp_path / "bad.yaml")
-    window.open_action.trigger()
+    window.source_action.trigger()
+    settings_of(window).open_button.click()
     [notice] = notices(window)
     assert "bad.yaml" in notice
 
