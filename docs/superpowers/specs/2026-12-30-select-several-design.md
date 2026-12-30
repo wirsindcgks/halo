@@ -38,6 +38,8 @@ the other. In a running show, one click should be enough.
   first one leaves.
 - While the brightness values differ, the bar shows the range, for example "40–100 %".
   A click on the slider gives all of them the value it shows.
+- The brightness leaves out those whose dimmer the lighting software controls (#103). It is only disabled when
+  that applies to all.
 - Each selected moving head has its cone of light. The picture is dark only where none of them may go. One that
   cannot be used does not count for this, and its name is not shown at the mouse pointer.
 - A click on the name tag of a selected moving head sends the others there; it keeps its light and goes on

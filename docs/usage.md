@@ -99,8 +99,8 @@ click on a card without Shift selects only this moving head again.
 - **The bulb** on the card switches the light off: the wash fades out, but keeps its target and goes on
   following in the dark. Another click lights it again. The bulb is yellow while the light is on.
 - **Maximum brightness** applies at once, and until Halo is closed unless you store it in the settings. With
-  several selected moving heads, a change gives all of them the same value, except those whose dimmer the lighting software
-  controls.
+  several selected moving heads, a change gives all of them the same value, except those whose dimmer the
+  lighting software controls.
 - **The gear** opens and closes the settings beside the picture: waiting time or reserve
   ([see below](#waiting-time)), fade times, and whether the wash moves in the dark or lit. They belong to one
   moving head, so the gear is disabled while several are selected. Changes apply at once, and until Halo is
