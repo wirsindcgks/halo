@@ -60,6 +60,26 @@ Some tests are skipped when something is missing:
    interface are in English and German.
 5. When something changes for the user, change the guides in `docs/`, too.
 
+## The debug branch
+
+`debug/recording` adds a button that records the camera picture and everything Halo detected and sent, to
+find problems with the tracking. The released Halo stores no recordings, so this branch is **never merged into
+`develop` or `main`**. It gets no new functions, but it always needs the current `develop`; otherwise a
+recording shows an old Halo.
+
+After every merge into `develop`, whoever merged it does this, too:
+
+```
+git switch debug/recording
+git merge origin/develop
+```
+
+Resolve conflicts, run all checks by hand, because GitHub Actions does not run for this branch, and try a
+recording. Then push it. Change only what the merge makes necessary. The branch is not renamed to `archive/`
+and not deleted.
+
+Recordings show real people: never add them to an issue, a pull request or the repository.
+
 ## Commit messages
 
 One line in English that says what has changed, with a type in front and the issue number at the end:

@@ -13,6 +13,9 @@ pan, tilt, zoom and dimmer values and sends them via OSC to Lightkey or other li
   rulesets on GitHub, so change them in both places
 - Rulesets: `main` and `develop` accept only pull requests, also for releases and hotfixes; never merge
   locally and push. After the owner's approval, `gh pr merge --merge --admin` skips the missing review
+- Debug branch: `debug/recording` records a session (#121). Never merge it into `develop` or `main`, never
+  archive or delete it, and add no new functions. After every merge into `develop`, merge `develop` into it, as
+  described in CONTRIBUTING.md, and push it
 - Review gates: none
 - Security policy: SECURITY.md
 - Languages: Python
