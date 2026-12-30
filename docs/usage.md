@@ -27,6 +27,10 @@ the old calibration points are wrong: calibrate the moving head again.
 Click **Calibrate** and choose the moving head. Halo learns here which pan, tilt and zoom belong to a
 position in the picture. The calibration takes the place of the picture until you click "Done".
 
+If Halo controls moving heads, choosing one here releases all of them, as "Release all" does. The calibration
+starts by itself as soon as all washes have faded out; until then, no moving head can be taken over. After
+the calibration, all of them stay released, so that no light comes on unexpectedly.
+
 **The wash goes on at once** and moves to the middle of its pan and tilt range, so that you see where it
 points. It stays on during the whole calibration. "Done" and "Release all" end the calibration and switch the
 wash off.
@@ -184,7 +188,8 @@ Positions can always be used, also while the detection does not work.
 
 ### Calibration
 
-- **"Moving heads" and "Calibrate" are grey:** click "Release all" first. "Calibrate" also needs a moving head.
+- **"Moving heads" is grey:** click "Release all" first.
+- **"Calibrate" is grey:** there is no moving head yet. Add one under **Moving heads**.
 - **"Not calibrated" on the card:** the points cannot be used yet. The calibration says why, for example
   because there are fewer than 4 or all are on one line.
 - **The pan values are more than 360° apart:** the moving head reached some points by turning the other way

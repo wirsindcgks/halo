@@ -388,6 +388,8 @@ class OperationView(QWidget):
         self._selected: str | None = None
         self._modes: dict[str, Mode] = {}
         """Without an entry, it is automatic."""
+        self._waiting: str | None = None
+        """The moving head whose calibration opens as soon as all are released."""
         self.video = OperationVideo()
         self.video.clicked.connect(self._click)
         self.layer = CardLayer(translator, self.video)
@@ -538,6 +540,15 @@ class OperationView(QWidget):
         self.done_button.setVisible(on)
         self.refresh()
 
+    def set_waiting(self, name: str | None) -> None:
+        """Until the calibration of this moving head opens, none can be taken over."""
+        if name == self._waiting:
+            return
+        self._waiting = name
+        if name is not None:
+            self.close_settings()  # In a small window, they are in the place of the hint.
+        self.refresh()
+
     def show_detection(self, rate: int, is_running: bool, is_slow: bool, hardware: str) -> None:
         if is_slow:
             text = self._text("detection.slow", rate=rate)
@@ -573,6 +584,8 @@ class OperationView(QWidget):
             state = describe(self._translator, status, problem)
             selected = name == self._selected
             card.show_status(status, state, selected)
+            if self._waiting is not None:
+                card.quick_button.setEnabled(False)
             if selected:
                 shown = Shown(
                     name=name,
@@ -605,6 +618,9 @@ class OperationView(QWidget):
     def _show_hint(self, shown: Shown | None) -> None:
         if self.layer.is_arranging:
             self._hint_bar.show_texts(self._text("bar.arranging"), self._text("main.hint_arrange"))
+        elif self._waiting is not None:
+            detail = self._text("main.hint_releasing", name=self._waiting)
+            self._hint_bar.show_texts(self._text("bar.releasing"), detail)
         elif shown is None:
             if self.needs_setup:
                 self._hint_bar.show_texts(self._text("bar.setup"), self._text("main.hint_setup"))
@@ -618,7 +634,9 @@ class OperationView(QWidget):
             key = "automatic" if shown.mode is Mode.AUTOMATIC else "position"
             self.bar.show_hint(self._text(f"main.hint_{key}"))
         self._bars.setCurrentWidget(
-            self._hint_bar if shown is None or self.layer.is_arranging else self.bar
+            self.bar
+            if shown is not None and not self.layer.is_arranging and self._waiting is None
+            else self._hint_bar
         )
         self._fit_bars()
 
@@ -630,7 +648,7 @@ class OperationView(QWidget):
 
     def open_settings(self, name: str) -> None:
         """Does not cover the picture, so that the operation can go on."""
-        if self.layer.is_arranging:
+        if self.layer.is_arranging or self._waiting is not None:
             return
         self.close_settings()
         panel = WashPanel(
@@ -701,6 +719,8 @@ class OperationView(QWidget):
 
     def _switch(self, name: str) -> None:
         """Take or release control."""
+        if self._waiting is not None:
+            return
         status = self._engine.status(name)
         if status.engaged:
             self._engine.disengage(name)
@@ -754,6 +774,8 @@ class OperationView(QWidget):
             return ""  # The guide says what to do.
         if self.layer.is_arranging:
             return self._text("click.arranging")
+        if self._waiting is not None:
+            return self._text("click.releasing")
         name = self._selected
         if name is None:
             return self._text("click.not_engaged")
