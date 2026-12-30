@@ -263,6 +263,12 @@ def import_ultralytics() -> Any:
     return ultralytics
 
 
+def load_libraries() -> None:
+    """Import all that every model needs. This is the longest part of the start: more than a
+    thousand small files, which a busy virus scanner can hold up for a minute."""
+    _ = import_ultralytics().YOLO  # Ultralytics imports most of it only when it is used.
+
+
 def find_model(size: ModelSize, directory: Path) -> Path:
     """Return the file of the model and download it if it is missing."""
     path = directory / f"yolo26{size.value[0]}.pt"

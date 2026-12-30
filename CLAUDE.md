@@ -18,6 +18,7 @@ pan, tilt, zoom and dimmer values and sends them via OSC to Lightkey or other li
   described in CONTRIBUTING.md, and push it
 - Review gates: none
 - Security policy: SECURITY.md
+- Protection: branches, tags
 - Languages: Python
 
 ## Development
