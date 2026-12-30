@@ -81,9 +81,9 @@ SPACE = 8
 MIN_WIDTH = 340
 MIN_PICTURE = 180
 COMFORTABLE_PICTURE = 260
+"""The settings take the place of the bar rather than making the picture lower than this."""
 ARRANGE_CONTENT = 48
 """The height of the icon and the text of "Arrange"."""
-"""The settings take the place of the bar rather than making the picture lower than this."""
 MIN_LIST = 72
 GUIDE_HEIGHT = 300
 """The guide for the setup fits into a picture of this height."""
