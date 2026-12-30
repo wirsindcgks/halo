@@ -39,7 +39,9 @@ uv run ruff check                         # linter
 uv run ruff format --check                # format; without --check, it changes the files
 ```
 
-GitHub Actions runs the same checks on Linux, Windows and macOS for every pull request and for `develop`.
+GitHub Actions runs the same checks on Linux and Windows for every pull request and for `develop`. macOS is
+checked only for pull requests against `main` for now, because GitHub has too few macOS runners (#131). If you
+have a Mac, run the checks there before you open a pull request.
 
 Some tests are skipped when something is missing:
 
@@ -101,6 +103,7 @@ The types are `feat`, `fix`, `test`, `refactor`, `docs` and `chore`.
 
 - `main` and `develop` change only through pull requests with a merge commit. This also applies to releases
   (from `develop` to `main`) and to admins.
-- The checks must be green on Linux, Windows and macOS. For `develop`, your branch must also be up to date.
+- The checks must be green on Linux and Windows, and for `main` also on macOS. For `develop`, your branch must
+  also be up to date.
 - Somebody else must approve the last state of the pull request. Only admins may merge without an approval.
 - Branches in `archive/` and version tags such as `0.1.2` cannot be moved or deleted.
