@@ -241,7 +241,7 @@ class HeadBar(QFrame):
             self.name_label.setToolTip(name)
         show_state(self.state_label, HeadState("") if head is None else head.state)
         for button in (self.automatic_button, self.position_button):
-            button.setEnabled(head is not None and head.engaged)
+            button.setEnabled(head is not None and head.usable)
         mode = Mode.AUTOMATIC if head is None else head.mode
         (self.automatic_button if mode is Mode.AUTOMATIC else self.position_button).setChecked(True)
         percent = 0 if head is None else round(head.brightness * 100)

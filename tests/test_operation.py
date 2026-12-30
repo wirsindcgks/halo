@@ -20,6 +20,11 @@ def engaged(operator: Operator, name: str) -> bool:
     return operator.window.engine.status(name).engaged
 
 
+def selected(operator: Operator) -> str:
+    """The name of the selected moving head, or an empty text."""
+    return operator.bar().name_label.text()
+
+
 def take_over(operator: Operator, name: str) -> None:
     operator.card(name).quick_button.click()
 
@@ -52,6 +57,7 @@ def test_card_engages_and_selects(make: Make) -> None:
     assert bar.control_button.text().startswith("Release")
     bar.control_button.click()
     assert not engaged(operator, "A")
+    assert not selected(operator)
 
 
 def test_name_only_selects(make: Make) -> None:
@@ -62,7 +68,7 @@ def test_name_only_selects(make: Make) -> None:
     bar = operator.bar()
     assert not engaged(operator, "B")
     assert bar.name_label.text() == "B" and bar.state_label.text() == "Free"
-    assert not bar.automatic_button.isEnabled() and not bar.position_button.isEnabled()
+    assert operator.window.engine.all_released and operator.output.sent == []
     bar.control_button.click()
     assert engaged(operator, "B")
 
@@ -140,6 +146,79 @@ def test_click_in_the_picture_sends_the_wash_there(make: Make) -> None:
     operator.click(0.5, 0.5)
     operator.wait_for(lambda: operator.last_pan("A") == pytest.approx(50, abs=1))
     assert operator.card("A").state_label.text() == "At the position"
+
+
+def test_click_takes_control_of_the_selected_moving_head(make: Make) -> None:
+    operator = make(A, B)
+    operator.card("A").select_button.click()
+    assert "Click a person" in operator.bar().hint.text()
+    operator.click(0.5, 0.5)
+    operator.wait_for(lambda: operator.last_pan("A") == pytest.approx(50, abs=1))
+    assert engaged(operator, "A") and not engaged(operator, "B")
+    assert operator.bar().control_button.text().startswith("Release")
+
+
+def test_click_that_cannot_be_used_does_not_take_control(make: Make) -> None:
+    operator = make(A)
+    operator.card("A").select_button.click()
+    operator.click(0.1, 0.1)
+    assert "Outside" in note(operator)
+    assert operator.window.engine.all_released and operator.output.sent == []
+    assert selected(operator) == "A"  # The next click can be better.
+    operator.click(0.5, 0.5)
+    assert engaged(operator, "A")
+
+
+@pytest.mark.parametrize("way", ["bar", "key", "all"])
+def test_release_ends_the_selection(make: Make, way: str) -> None:
+    operator = make(A, B)
+    at_position(operator, "A")
+    match way:
+        case "bar":
+            operator.bar().control_button.click()
+        case "key":
+            operator.window.activateWindow()
+            assert QTest.qWaitForWindowActive(operator.window)
+            QTest.keyClick(operator.window, Qt.Key.Key_1)
+        case _:
+            operator.window.release_all_button.click()
+    assert not selected(operator)
+    operator.click(0.5, 0.5)
+    assert not engaged(operator, "A")
+    assert "Choose a moving head" in note(operator)
+    operator.card("A").select_button.click()
+    operator.click(0.5, 0.5)
+    assert engaged(operator, "A")
+
+
+def test_release_of_another_moving_head_keeps_the_selection(make: Make) -> None:
+    operator = make(A, B)
+    at_position(operator, "A")
+    operator.card("B").select_button.click()
+    operator.window.activateWindow()
+    assert QTest.qWaitForWindowActive(operator.window)
+    QTest.keyClick(operator.window, Qt.Key.Key_1)
+    assert not engaged(operator, "A") and selected(operator) == "B"
+
+
+def test_release_all_ends_the_selection_of_a_free_moving_head(make: Make) -> None:
+    operator = make(A, B)
+    at_position(operator, "A")
+    operator.card("B").select_button.click()
+    operator.window.release_all_button.click()
+    assert not selected(operator)
+
+
+def test_position_can_be_chosen_before_taking_control(make: Make) -> None:
+    operator = make(A)
+    operator.card("A").select_button.click()
+    operator.bar().position_button.click()
+    assert operator.window.engine.all_released
+    take_over(operator, "A")
+    assert operator.bar().position_button.isChecked()
+    operator.bar().control_button.click()
+    operator.card("A").select_button.click()
+    assert operator.bar().automatic_button.isChecked()
 
 
 def test_click_outside_the_area_is_ignored(make: Make) -> None:
@@ -399,7 +478,7 @@ def note(operator: Operator) -> str:
 def test_click_that_cannot_be_used_says_why(make: Make) -> None:
     operator = make(A)
     operator.click(0.5, 0.5)
-    assert "Take control" in note(operator)
+    assert "Choose a moving head" in note(operator)
     take_over(operator, "A")
     assert note(operator) == ""
     operator.click(0.1, 0.1)
@@ -416,6 +495,18 @@ def test_click_for_a_moving_head_that_cannot_be_used_says_why(make: Make) -> Non
     operator.card("A").select_button.click()
     operator.click(0.5, 0.5)
     assert note(operator) == "Not calibrated"
+    assert not operator.bar().automatic_button.isEnabled()
+    operator.point_at(0.5, 0.5)
+    assert operator.window.video.cursor().shape() == Qt.CursorShape.ArrowCursor
+    assert operator.window.engine.all_released
+
+
+def test_click_for_a_moving_head_without_a_profile_does_not_take_control(make: Make) -> None:
+    operator = make(replace(A, profile="X"))
+    operator.card("A").select_button.click()
+    operator.click(0.5, 0.5)
+    assert note(operator) == "OSC profile missing"
+    assert operator.window.engine.all_released
 
 
 def test_note_disappears_by_itself(make: Make) -> None:
@@ -453,10 +544,11 @@ def test_name_of_another_moving_head_stands_for_its_position(make: Make) -> None
 def test_name_in_the_picture_never_selects(make: Make) -> None:
     operator = make(A, B)
     at_position(operator, "A", 0.4)
-    operator.card("B").select_button.click()  # Halo does not control B.
+    operator.card("B").select_button.click()
     operator.click(*tag(operator, "A"))
     assert operator.bar().name_label.text() == "B"
-    assert "Take control" in note(operator)
+    status = operator.window.engine.status
+    assert status("B").position == status("A").position is not None
 
 
 def test_names_select_nothing_while_the_cards_are_arranged(make: Make) -> None:
@@ -481,6 +573,9 @@ def test_pointer_shows_what_a_click_does(make: Make) -> None:
         return video.cursor().shape()
 
     assert shape(0.75, 0.7) == Qt.CursorShape.ArrowCursor
+    operator.card("A").select_button.click()  # Free, but the next click takes control.
+    operator.refresh()
+    assert shape(0.75, 0.7) == Qt.CursorShape.BitmapCursor
     at_position(operator, "A", 0.25)
     at_position(operator, "B", 0.75)
     assert shape(0.75, 0.7) == Qt.CursorShape.BitmapCursor

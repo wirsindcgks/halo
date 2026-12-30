@@ -83,6 +83,17 @@ def test_click_on_a_person_follows_them(make: Make, video: VideoSource) -> None:
     operator.wait_for(lambda: operator.last_pan("A") == pytest.approx(30, abs=1))
 
 
+def test_click_on_a_person_takes_control(make: Make, video: VideoSource) -> None:
+    operator = make(A)
+    operator.detector = FakePersonDetector([LEFT, RIGHT])
+    play(operator, video)
+    operator.wait_for(lambda: len(operator.window.video.persons) == 2)
+    operator.card("A").select_button.click()
+    operator.click(0.7, 0.3)
+    status = operator.window.engine.status("A")
+    assert status.engaged and status.person is not None
+
+
 def test_person_is_followed_in_the_dark_until_they_are_lost(make: Make, video: VideoSource) -> None:
     operator = make(A)
     detector = FakePersonDetector([RIGHT])
@@ -123,8 +134,8 @@ def test_person_is_highlighted_before_the_click(make: Make, video: VideoSource) 
         operator.point_at(x, 0.5)
         return None if view.hovered is None else view.hovered.box
 
-    assert hovered(0.3) is None  # Halo does not control the moving head yet.
-    operator.card("A").quick_button.click()
+    assert hovered(0.3) is None  # No moving head is selected.
+    operator.card("A").select_button.click()
     assert hovered(0.31) == LEFT
     assert hovered(0.7) == RIGHT
     assert hovered(0.5) is None
@@ -175,9 +186,11 @@ def test_person_outside_the_area_cannot_be_followed(make: Make, video: VideoSour
     operator.detector = FakePersonDetector([LEFT])
     play(operator, video)
     operator.wait_for(lambda: len(operator.window.video.persons) == 1)
-    follow(operator, "A", LEFT)
+    operator.card("A").select_button.click()
+    operator.click(0.3, 0.3)
     note = operator.window.video.note
     assert note is not None and "cannot be followed" in note[1]
+    assert not operator.window.engine.status("A").engaged
 
 
 def test_position_is_lit_on_a_person_until_the_release(make: Make, video: VideoSource) -> None:
@@ -192,7 +205,7 @@ def test_position_is_lit_on_a_person_until_the_release(make: Make, video: VideoS
     assert status.active and status.person is None
     operator.bar().control_button.click()
     operator.wait_for(lambda: operator.window.engine.all_released)
-    operator.bar().control_button.click()
+    operator.card("A").quick_button.click()
     assert operator.bar().automatic_button.isChecked()
     operator.click(0.3, 0.3)
     assert operator.window.engine.status("A").person is not None
