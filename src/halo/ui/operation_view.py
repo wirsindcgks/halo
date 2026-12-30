@@ -83,7 +83,7 @@ class Target:
     colour: str
     person: int | None = None
     lamp: QPointF | None = None
-    """Where its cone of light starts, in the widget. Only for the selected moving head."""
+    """Where its cone of light starts, in the widget. The list of a narrow window has none."""
 
 
 class OperationVideo(VideoView):
@@ -246,12 +246,14 @@ class OperationVideo(VideoView):
             else:
                 self._paint_marked(painter, rect, colour, names)
         visible = {person.id for person in self.persons}
-        places: dict[tuple[float, float], list[Target]] = {}
+        places: dict[int | tuple[float, float], list[Target]] = {}
         for target in self.targets:
             if target.person not in visible:
-                places.setdefault(target.position, []).append(target)
-        for position, targets in places.items():
-            at = self.to_widget(*position)
+                # Each moving head predicts the way of a person on its own, so the positions differ.
+                place = target.position if target.person is None else target.person
+                places.setdefault(place, []).append(target)
+        for targets in places.values():
+            at = self.to_widget(*targets[0].position)
             rect = QRectF(at.x() - radius, at.y() - radius, 2 * radius, 2 * radius)
             lit = (target.colour for target in targets if target.colour != LIGHT_OFF)
             self._paint_marked(painter, rect, next(lit, LIGHT_OFF), targets)
@@ -617,7 +619,7 @@ class OperationView(QWidget):
                 )
             if status.position is not None:
                 colour = self.layer.colours[name] if status.light else LIGHT_OFF
-                lamp = QPointF(card.lamp) if selected and not self.layer.is_list else None
+                lamp = None if self.layer.is_list else QPointF(card.lamp)
                 targets.append(Target(name, status.position, colour, status.person, lamp))
         self.bar.show_head(shown)
         self.video.show_targets(targets)

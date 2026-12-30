@@ -463,11 +463,11 @@ def test_arranging_is_ended_below_the_picture(make: Make) -> None:
     assert operator.window.engine.status("A").active
 
 
-def test_only_the_selected_moving_head_has_a_cone(make: Make) -> None:
+def test_every_moving_head_with_a_target_has_a_cone(make: Make) -> None:
     operator = make(A, B)
     for name in ("A", "B"):
         at_position(operator, name)
-    assert [t.name for t in operator.window.video.targets if t.lamp is not None] == ["B"]
+    assert [t.name for t in operator.window.video.targets if t.lamp is not None] == ["A", "B"]
 
 
 def note(operator: Operator) -> str:

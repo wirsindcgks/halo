@@ -102,8 +102,10 @@ line of the bar says what to do next.
   selected, so an accidental click in the picture does not take control again: click its card first.
 
 Every person who is detected has a white box. It has the colour of the moving head and its name while it
-follows the person; a lit position has a square. A cone of light leads from the card of the selected moving
-head to its target. All of this is grey while the light is off.
+follows the person; a lit position has a square. When several moving heads follow the same person, all their
+names are above the box. If the person is not detected for a moment, a square with these names takes its place.
+A cone of light leads from the card of each moving head to its target. All of this is grey while the light is
+off.
 
 The name of the selected moving head is shown at the mouse pointer in its colour, also while it is still free.
 Without a name, a click aims no moving head. In "Automatic", the person whom a click would choose is
