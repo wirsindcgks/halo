@@ -39,9 +39,9 @@ uv run ruff check                         # linter
 uv run ruff format --check                # format; without --check, it changes the files
 ```
 
-GitHub Actions runs the same checks on Linux and Windows for every pull request and for `develop`. macOS is
-checked only for pull requests against `main` for now, because GitHub has too few macOS runners (#131). If you
-have a Mac, run the checks there before you open a pull request.
+GitHub Actions runs the same checks on Linux, Windows and macOS for every pull request and for `develop`. For
+now, a pull request against `develop` can be merged without the result of macOS, because GitHub sometimes has
+too few macOS runners (#136). If the check on macOS fails because of your change, fix it before the merge.
 
 Some tests are skipped when something is missing:
 
@@ -97,7 +97,7 @@ The types are `feat`, `fix`, `test`, `refactor`, `docs` and `chore`.
 1. Merge the current `develop` into your branch and run all checks again.
 2. Open the pull request against `develop`. Write `Closes #<issue number>` in the description, and what you
    have tried by hand, for example with the simulated stage.
-3. It is merged after a review, when all checks are green.
+3. It is merged after a review, when all required checks are green.
 
 [Rulesets](https://github.com/wirsindcgks/halo/rules) on GitHub enforce this:
 
