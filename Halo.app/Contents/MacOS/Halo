@@ -1,0 +1,24 @@
+#!/bin/sh
+# Starts Halo without a window for messages. If something has to be installed first, it leaves the
+# start to Halo.command, which shows the progress in the Terminal.
+
+folder=$(cd "$(dirname "$0")/../../.." && pwd)
+PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+
+if [ ! -f "$folder/Halo.command" ]; then
+    # macOS also runs a downloaded app from another place until somebody moves it in the Finder.
+    osascript -e 'display alert "Halo.app does not find Halo" message "Halo.app has to stay in the folder of Halo. To start it from another place, drag it from there into the Dock.
+
+If it is in the folder of Halo, move it to the desktop and back once."'
+    exit 1
+fi
+cd "$folder" || exit 1
+
+if ! uv sync --check --frozen --inexact --no-dev >/dev/null 2>&1; then
+    exec open -a Terminal "$folder/Halo.command"
+fi
+
+mkdir -p "$HOME/Library/Logs"
+# exec keeps the name and the icon of the app in the Dock. macOS slows down apps in the background; the
+# argument prevents that, because Halo has to follow persons there too.
+exec .venv/bin/python -m halo -NSAppSleepDisabled YES >"$HOME/Library/Logs/Halo.log" 2>&1

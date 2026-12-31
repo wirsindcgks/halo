@@ -17,16 +17,32 @@ not been tried on freshly installed systems yet.
 Get the folder of Halo onto the computer, either with `git clone` as below or by copying it. When you copy it
 from another computer, leave out the folders `.venv` and `.worktrees`. Then double-click in the folder:
 
-- **macOS:** `Halo.command`. You need an Apple chip and macOS 15 or newer. Python and uv are installed
+- **macOS:** `Halo.app`. You need an Apple chip and macOS 15 or newer. Python and uv are installed
   automatically.
 - **Windows:** `Halo.bat`. Install Python 3.12 from [python.org](https://www.python.org/downloads/) first.
+  From the first start on, the shortcut `Halo` with the icon of Halo is next to it.
 
 The first start needs internet and takes several minutes. Later starts only install what has changed, and
-also work without internet. The window with the messages stays open while Halo runs; closing it ends Halo.
+also work without internet.
 
-If macOS blocks the file, open System Settings > Privacy & Security and click "Open Anyway". If macOS says that
-you do not have the access privileges, type `chmod +x ` in the Terminal, drag the file into the window and
-press Enter.
+**On macOS**, the Terminal opens when something has to be installed, and shows the progress. Halo then starts
+from there, and closing the Terminal ends it. At all other starts, only Halo itself opens; its messages are in
+`Library/Logs/Halo.log` in your home folder. `Halo.command` starts Halo in the Terminal every time.
+
+`Halo.app` has to stay in the folder of Halo: to start it from another place, drag it from there into the Dock.
+If Python was already installed from python.org or with Homebrew, the Dock calls Halo "Python".
+
+macOS asks whether the camera may be used: once for the Terminal, if Halo starts from there, and once for
+`python3.12`, which stands for `Halo.app`. After an update of Python, it can ask again. It may also ask about
+devices in the local network, which Halo needs for a network camera.
+
+**On Windows**, the window with the messages stays open while Halo runs; closing it ends Halo. You can copy the
+shortcut to the desktop. After you move the folder of Halo, start `Halo.bat` once and copy the new shortcut.
+
+If macOS blocks `Halo.app` or `Halo.command`, open System Settings > Privacy & Security and click "Open Anyway".
+If macOS says that you do not have the access privileges, or that `Halo.app` cannot be opened, type `chmod +x `
+in the Terminal, drag `Halo.command` into the window, add `Halo.app/Contents/MacOS/Halo` in the same way, and
+press Enter. To find the second file, right-click `Halo.app` and choose "Show Package Contents".
 
 With PyTorch for an NVIDIA card on Windows, use the command [below](#faster-person-detection) instead: the
 start file would install the usual version again.

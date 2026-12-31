@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>Halo</string>
+    <key>CFBundleIconFile</key>
+    <string>Halo.icns</string>
+    <key>CFBundleIdentifier</key>
+    <string>wirsindcgks.halo</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>de</string>
+    </array>
+    <key>CFBundleName</key>
+    <string>Halo</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <!-- The program is a script, so macOS cannot see that it needs no Rosetta. -->
+    <key>LSArchitecturePriority</key>
+    <array>
+        <string>arm64</string>
+    </array>
+    <key>LSMinimumSystemVersion</key>
+    <string>15.0</string>
+    <key>LSRequiresNativeExecution</key>
+    <true/>
+    <key>NSCameraUsageDescription</key>
+    <string>Halo finds persons and positions in the picture of the camera.</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Halo connects to the network camera and the lighting software.</string>
+</dict>
+</plist>

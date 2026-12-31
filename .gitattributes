@@ -1,3 +1,6 @@
 # The start files need the line endings of their system, also in a folder copied to another one.
 *.command text eol=lf
 *.bat text eol=crlf
+Halo.app/Contents/MacOS/Halo text eol=lf
+*.icns binary
+*.ico binary
