@@ -28,7 +28,11 @@ uv run python -m halo.tools.osc_monitor   # shows the OSC messages Halo sends; -
 ```
 
 `Halo.command` (macOS) and `Halo.bat` (Windows) start Halo with a double click, for operators. They install
-only what Halo needs to run, not the tools for the checks.
+only what Halo needs to run, not the tools for the checks. `Halo.app` starts Halo without the Terminal and
+leaves installing to `Halo.command`. `Halo.bat` writes the shortcut `Halo.lnk`.
+
+After a change of the icon in `app.svg` or `app_small.svg`, write its files for both again:
+`uv run python -m halo.tools.icon_files`.
 
 ## Check
 

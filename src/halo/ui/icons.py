@@ -5,7 +5,7 @@ from functools import cache
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QRectF, Qt, QTimer
-from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtGui import QIcon, QImage, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
@@ -96,17 +96,22 @@ def app_icon() -> QIcon:
     """The icon of the program: a moving head with its cone of light."""
     result = QIcon()
     for size in APP_SIZES:
-        name = "app_small.svg" if size <= LARGEST_SMALL else "app.svg"
-        renderer = QSvgRenderer(str(_IMAGES / name))
-        if sys.platform != "darwin":
-            renderer.setViewBox(_TILE)
-        pixmap = QPixmap(size, size)
-        pixmap.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(pixmap)
-        renderer.render(painter)
-        painter.end()
-        result.addPixmap(pixmap)
+        result.addPixmap(QPixmap.fromImage(draw_app_icon(size, margin=sys.platform == "darwin")))
     return result
+
+
+def draw_app_icon(size: int, margin: bool) -> QImage:
+    """The icon of the program in one size, with the margin that macOS expects or without."""
+    name = "app_small.svg" if size <= LARGEST_SMALL else "app.svg"
+    renderer = QSvgRenderer(str(_IMAGES / name))
+    if not margin:
+        renderer.setViewBox(_TILE)
+    image = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    renderer.render(painter)
+    painter.end()
+    return image
 
 
 def set_app_icon_again(window: QWidget, delay: int = 1000) -> None:

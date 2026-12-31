@@ -30,7 +30,7 @@ real moving heads, with Lightkey or on a stage.
 
 ## Start
 
-Double-click `Halo.command` on macOS or `Halo.bat` on Windows; the first start installs everything. See
+Double-click `Halo.app` on macOS or `Halo.bat` on Windows; the first start installs everything. See
 [Installation](docs/installation.md) for what you need and for Linux.
 
 Or in a terminal, with Python 3.12 and

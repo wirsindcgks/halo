@@ -1,6 +1,7 @@
 """Runs the start file of this system with a tiny Halo, a real environment and a fake uv."""
 
 import os
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -32,6 +33,8 @@ if arguments[:1] == ["-3.12"]:
     if not (here / "uv-installed").exists():
         sys.exit(1)
     arguments = arguments[3:]
+if arguments[:2] == ["sync", "--check"]:
+    sys.exit(0 if Path(".venv").exists() and not (here / "outdated").exists() else 1)
 if arguments[0] == "sync":
     with (here / "log").open("a") as log:
         log.write(" ".join(arguments) + "\\n")
@@ -45,6 +48,14 @@ FAKE_CURL = """#!/bin/sh
 [ -e "{tools}/offline" ] && exit 6
 echo 'mkdir -p "$HOME/.local/bin" && cp "{tools}/uv-program" "$HOME/.local/bin/uv"'
 """
+
+
+# Takes the place of open and osascript: notes what the app opens or says.
+FAKE_MAC_PROGRAM = """#!/bin/sh
+echo "$(basename "$0") $*" >> "{tools}/shown"
+"""
+
+APP_PROGRAM = "Halo.app/Contents/MacOS/Halo"
 
 
 class Computer:
@@ -70,6 +81,9 @@ class Computer:
         else:
             self._program("uv-program", f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "$@"\n')
             self._program("curl", FAKE_CURL.format(tools=self.tools))
+            for program in ("open", "osascript"):
+                self._program(program, FAKE_MAC_PROGRAM.format(tools=self.tools))
+            shutil.copytree(ROOT / "Halo.app", self.halo / "Halo.app")
 
     def _program(self, name: str, text: str) -> None:
         path = self.tools / name
@@ -89,7 +103,16 @@ class Computer:
         log = self.tools / "log"
         return log.read_text(encoding="utf-8") if log.exists() else ""
 
-    def start(self) -> subprocess.CompletedProcess[str]:
+    def shown(self) -> str:
+        shown = self.tools / "shown"
+        return shown.read_text(encoding="utf-8") if shown.exists() else ""
+
+    def app_log(self) -> str:
+        log = self.home / "Library" / "Logs" / "Halo.log"
+        return log.read_text(encoding="utf-8") if log.exists() else ""
+
+    def start(self, file: Path | None = None) -> subprocess.CompletedProcess[str]:
+        file = file or self.start_file
         system = [os.environ["SYSTEMROOT"] + "\\System32"] if WINDOWS else ["/usr/bin", "/bin"]
         environment = {
             **os.environ,
@@ -98,7 +121,7 @@ class Computer:
         }
         # Started like by a double click: from another folder.
         return subprocess.run(
-            ["cmd", "/c", str(self.start_file)] if WINDOWS else [str(self.start_file)],
+            ["cmd", "/c", str(file)] if WINDOWS else [str(file)],
             cwd=self.home,
             env=environment,
             stdin=subprocess.DEVNULL,
@@ -174,3 +197,58 @@ def test_says_that_python_is_missing(computer: Computer) -> None:
 
 def test_mac_file_has_line_endings_the_mac_can_read() -> None:
     assert b"\r" not in (ROOT / "Halo.command").read_bytes()
+
+
+@pytest.mark.skipif(not WINDOWS, reason="only Windows has shortcuts")
+def test_writes_the_shortcut_at_every_start(computer: Computer) -> None:
+    computer.have_uv()
+    tools = computer.halo / "halo" / "tools"
+    tools.mkdir()
+    (tools / "__init__.py").touch()
+    (tools / "shortcut.py").write_text("open('written', 'a').write('x')", encoding="utf-8")
+    computer.start()
+    result = computer.start()
+    assert (computer.halo / "written").read_text() == "xx"
+    assert "Halo runs" in result.stdout, result.stdout + result.stderr
+
+
+@pytest.mark.skipif(WINDOWS, reason="the app is for macOS")
+class TestApp:
+    def test_starts_without_the_terminal_what_is_installed(self, computer: Computer) -> None:
+        computer.have_uv()
+        venv.create(computer.halo / ".venv")
+        result = computer.start(computer.halo / APP_PROGRAM)
+        assert "Halo runs" in computer.app_log(), result.stdout + result.stderr
+        assert computer.shown() == ""
+
+    @pytest.mark.parametrize("missing", ["uv", "packages", "changes"])
+    def test_installs_in_the_terminal(self, computer: Computer, missing: str) -> None:
+        if missing != "uv":
+            computer.have_uv()
+        if missing != "packages":
+            venv.create(computer.halo / ".venv")
+        if missing == "changes":
+            computer.mark("outdated")
+        computer.start(computer.halo / APP_PROGRAM)
+        assert computer.shown() == f"open -a Terminal {computer.start_file}\n"
+        assert computer.app_log() == ""
+
+    def test_says_that_it_has_to_stay_in_the_folder(self, computer: Computer) -> None:
+        computer.have_uv()
+        moved = computer.home / "Halo.app"
+        shutil.move(computer.halo / "Halo.app", moved)
+        result = computer.start(moved.parent / APP_PROGRAM)
+        assert "folder of Halo" in computer.shown()
+        assert result.returncode != 0
+
+    def test_has_line_endings_the_mac_can_read(self) -> None:
+        assert b"\r" not in (ROOT / APP_PROGRAM).read_bytes()
+
+    def test_description_names_the_program_and_its_icon(self) -> None:
+        contents = ROOT / "Halo.app" / "Contents"
+        info = plistlib.loads((contents / "Info.plist").read_bytes())
+        assert (contents / "MacOS" / info["CFBundleExecutable"]).is_file()
+        assert (contents / "Resources" / info["CFBundleIconFile"]).is_file()
+        # Without these, macOS ends the program as soon as it uses a camera.
+        assert info["NSCameraUsageDescription"]
+        assert info["NSLocalNetworkUsageDescription"]

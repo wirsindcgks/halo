@@ -34,6 +34,8 @@ if errorlevel 1 (
 echo The packages could not be checked. Starting what is installed.
 
 :start
+rem Writes the shortcut with the icon of Halo. Halo also starts without it.
+".venv\Scripts\python.exe" -m halo.tools.shortcut >nul 2>nul
 ".venv\Scripts\python.exe" -m halo
 if errorlevel 1 (
     pause
